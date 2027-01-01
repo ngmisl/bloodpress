@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 560" width="520" height="560" font-family="ui-monospace, 'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="18">
+  <rect x="8" y="8" width="330" height="208" rx="4" fill="#f5f7f1"/>
+  <rect x="8" y="8" width="330" height="36" rx="4" fill="#f2a33a"/>
+  <text x="24" y="33" fill="#08201f" font-weight="700">my-site/</text>
+  <g fill="#123a37">
+    <text x="24" y="74">site.toml</text>
+    <text x="24" y="102">pages/</text>
+    <text x="52" y="128">index.md</text>
+    <text x="52" y="154">about.md</text>
+    <text x="24" y="180">files/</text>
+    <text x="52" y="204">photo.jpg</text>
+  </g>
+  <g fill="none" stroke="#f2a33a" stroke-width="4">
+    <path d="M60 222v62h100"/>
+    <path d="M146 270l16 14-16 14"/>
+  </g>
+  <g fill="#f2a33a">
+    <circle cx="392" cy="128" r="46" fill="none" stroke="#f2a33a" stroke-width="4"/>
+    <circle cx="392" cy="128" r="8"/>
+    <path d="M390 82h4v92h-4zM346 126h92v4h-92z"/>
+  </g>
+  <rect x="176" y="244" width="336" height="308" rx="4" fill="#f5f7f1"/>
+  <rect x="176" y="244" width="336" height="36" rx="4" fill="#0c5c55"/>
+  <text x="192" y="269" fill="#ffffff" font-weight="700">my-site/out/</text>
+  <g fill="#123a37">
+    <text x="192" y="310">index.html</text><text x="352" y="310">index.md</text>
+    <text x="192" y="338">about.html</text><text x="352" y="338">about.md</text>
+    <text x="192" y="378">photo.jpg</text>
+    <text x="192" y="406">style.css</text>
+    <text x="192" y="434">bloodpress.js</text>
+    <text x="192" y="474">llms.txt</text>
+    <text x="192" y="502">sitemap.xml</text>
+    <text x="192" y="530">robots.txt</text>
+  </g>
+</svg>

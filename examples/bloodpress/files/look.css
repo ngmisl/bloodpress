@@ -1,0 +1,34 @@
+/* What makes this site look like itself. The colours are in site.toml. */
+
+:root {
+  --radius: 4px;
+  --mark-shape: 1px;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", "Noto Serif", Georgia, serif;
+}
+
+h1, h2, h3, .brand { font-family: var(--serif); letter-spacing: -0.01em; }
+.title { font-weight: 700; text-shadow: none; }
+
+/* Paper that is being printed on: a raster of dots, and no glow. */
+.hero {
+  background:
+    radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--paper) 13%, transparent) 1px, transparent 1.5px) 0 0 / 14px 14px,
+    linear-gradient(120deg, var(--dark) 0%, color-mix(in srgb, var(--dark) 72%, var(--accent)) 100%);
+}
+.hero::after, .site-footer::before { background: var(--bright); }
+.site-footer { background: var(--dark); }
+.eyebrow, .badges li, .actions a, .site-nav a, .copy { border-radius: 3px; }
+.eyebrow { background: none; border-width: 0 0 2px; padding-inline: 0; }
+.section h2::before { transform: none; background: var(--bright); width: 0.28em; height: 0.72em; vertical-align: -0.02em; }
+
+.actions a:first-child { color: var(--dark); background: var(--bright); border-color: var(--bright); box-shadow: none; }
+.actions a:first-child:hover, .actions a:first-child:focus-visible { background: color-mix(in srgb, var(--bright) 86%, white); }
+
+.code, .table-wrap, .shot img, .command { border-radius: var(--radius); }
+
+@media (min-width: 1000px) {
+  /* Text and picture side by side, where there is a picture. */
+  .hero-inner:has(.hero-art) { grid-template-columns: minmax(0, 1fr) minmax(0, 460px); align-items: center; }
+  .hero-inner:has(.hero-art) .title { font-size: clamp(3rem, 6vw, 4.9rem); }
+}
+.hero .shot img { padding: 0; background: none; border: 0; box-shadow: none; }
