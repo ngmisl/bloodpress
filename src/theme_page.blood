@@ -1,0 +1,30 @@
+/// The template of the theme. `bloodpress theme SITE_FOLDER` puts it into a site, to change it there.
+namespace bloodpress
+
+pub const THEME_PAGE: str = r##"<!doctype html>
+<html lang="{{language}}" dir="{{direction}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{{head}}
+</head>
+<body>
+<a class="skip" href="#main">{{word_skip}}</a>
+<header class="site-header">
+<div class="wrap header-inner">
+<a class="brand" href="{{home}}">{{logo}}<span>{{site_title}}</span></a>
+{{menu}}</div>
+</header>
+<main id="main" class="{{kind}}">
+{{content}}</main>
+<footer class="site-footer">
+<div class="wrap footer-inner">
+<div class="footer-about">
+<a class="brand" href="{{home}}">{{logo}}<span>{{site_title}}</span></a>
+{{about}}</div>
+{{links}}{{footer}}</div>
+</footer>
+{{scripts}}
+</body>
+</html>
+"##

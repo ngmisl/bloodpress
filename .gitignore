@@ -1,0 +1,5 @@
+/build/
+out/
+
+# Blood writes it anew for its latest release.
+package.lock

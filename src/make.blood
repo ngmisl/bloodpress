@@ -1,0 +1,130 @@
+/// From what was read to what will be written. No file is touched here, so the same site always gives the same bytes.
+namespace bloodpress
+
+pub struct Made {
+    /// Path and text of every file that is made.
+    pub texts: Vec<(str, str)>
+    /// Files that are copied from `files/` as they are.
+    pub copies: Vec<str>
+    pub pages: u64
+}
+
+pub fn make_site(src: Source, mut problems: Vec<Problem>) -> Made {
+    let made = Made { texts: [], copies: src.files.clone(), pages: src.pages.len() }
+    let site = read_settings("site.toml", src.settings, mut problems)
+    let pages: Vec<Page> = []
+    for p in src.pages { pages.push(read_page(p.0, p.1, site, mut problems)) }
+    sort_pages(mut pages)
+    if pages.is_empty() || pages[0].path != "index.html" {
+        report(mut problems, "pages/index.md", 0, "the site has no first page", "Write one: pages/index.md is the page that opens at the address of the site.")
+    }
+    let shelf = Shelf { files: [], sizes: src.sizes.clone() }
+    for f in src.files { shelf.files.insert(f.clone()) }
+    let all_pressed: Vec<Pressed> = [press_page(p, site, shelf, mut problems) for p in pages]
+
+    let own_template = src.template is .Some(_)
+    let template = (if own_template { "template.html" } else { "the theme of bloodpress" }, (src.template ?? THEME_PAGE).clone())
+    let sheets: Vec<Sheet> = []
+    for i in 0..pages.len() {
+        let values = markers(pages[i], all_pressed[i], site, pages, shelf, mut problems)
+        let text = fill(template.1, template.0, values, mut problems)
+        sheets.push(Sheet { path: pages[i].path.clone(), file: pages[i].file.clone(), source: pages[i].text.clone(), html: text })
+    }
+    for i in 0..pages.len() {
+        made.texts.push((pages[i].path.clone(), sheets[i].html.clone()))
+        made.texts.push((pages[i].twin.clone(), twin(pages[i], all_pressed[i], site)))
+    }
+    made.texts.push(("style.css", style_with_colours(src.style ?? THEME_STYLE, site)))
+    made.texts.push(("bloodpress.js", THEME_SCRIPT))
+    made.texts.push(("llms.txt", llms(pages, all_pressed, site, mut problems)))
+    made.texts.push(("sitemap.xml", sitemap(pages, site)))
+    // The only file of its own that bloodpress leaves to the site.
+    if !shelf.files.contains("robots.txt") { made.texts.push(("robots.txt", "User-agent: *\nAllow: /\n\nSitemap: ${site.address}sitemap.xml\n")) }
+
+    let paths: Set<str> = []
+    for f in src.files { paths.insert(f.clone()) }
+    for t in made.texts {
+        if !paths.insert(t.0.clone()) {
+            report(mut problems, "files/${t.0}", 0, "bloodpress makes a file of this name itself", "Rename yours. A template.html or style.css of your own goes beside site.toml.")
+        }
+    }
+    check_links(sheets, paths, site, template, mut problems)
+    tidy(mut problems)
+    made
+}
+
+/// `index.md` first, then by `order`, then by name.
+priv fn sort_pages(mut pages: Vec<Page>) {
+    pages.sort_by { a, b =>
+        let first_a = a.path == "index.html"
+        let first_b = b.path == "index.html"
+        if first_a != first_b { if first_a { Ordering.Less } else { Ordering.Greater } }
+        else if a.order != b.order { a.order.cmp(b.order) }
+        else { a.path.cmp(b.path) }
+    }
+}
+
+/// The licence and the last words of the site, as Markdown.
+priv fn closing(site: Settings) -> str {
+    let out = ""
+    if !site.licence.is_empty() {
+        let name = if site.licence_link.is_empty() { site.licence.clone() } else { "[${site.licence}](${site.licence_link})" }
+        out.push("${site.word("licence")} $name. ")
+    }
+    out.push(site.footer)
+    out.trim()
+}
+
+/// A page as Markdown, for everyone who reads without a browser.
+priv fn twin(page: Page, pressed: Pressed, site: Settings) -> str {
+    let out = "# ${pressed.heading}\n\n"
+    let body = join_lines(pressed.lines, 0, pressed.lines.len())
+    if !pressed.has_hero && !page.description.is_empty() { out.push("${page.description}\n\n") }
+    if !body.is_empty() { out.push("$body\n\n") }
+    out.push("---\n\n")
+    let last = closing(site)
+    if !last.is_empty() { out.push("$last\n\n") }
+    out.push("<${address_of(site.address, page.path)}>\n")
+    out
+}
+
+/// The site in short: what it is, the sections that the pages name for it, and where the rest is.
+priv fn llms(pages: Vec<Page>, all_pressed: Vec<Pressed>, site: Settings, mut problems: Vec<Problem>) -> str {
+    let out = "# ${site.title}\n\n> ${site.description}\n\n"
+    let last = closing(site)
+    if !last.is_empty() { out.push("$last\n\n") }
+    for i in 0..pages.len() {
+        let page = pages[i]
+        if !page.llms.is_empty() && page.path.contains("/") {
+            report(mut problems, page.file, find_line(page.text, 1, "llms"), "`llms` is for pages directly in pages/", "llms.txt is at the root of the site, and links in the section would not fit there.")
+        }
+        for id in page.llms {
+            let found = false
+            for s in all_pressed[i].sections {
+                if s.id != id { continue }
+                found = true
+                out.push("${join_lines(all_pressed[i].lines, s.from, s.to)}\n\n")
+            }
+            if !found {
+                let ids: Vec<str> = [s.id.clone() for s in all_pressed[i].sections]
+                report(mut problems, page.file, find_line(page.text, 1, "llms"), "there is no section `$id` on this page", "Its sections are: ${std.text.join(ids, ", ")}.")
+            }
+        }
+    }
+    out.push("## ${site.word("pages")}\n\n")
+    for p in pages { out.push("- [${full_title(p, site)}](${address_of(site.address, p.twin)}): ${description_of(p, site)}\n") }
+    let more = ""
+    for l in site.links { if is_elsewhere(l.to) { more.push("- [${l.text}](${l.to})\n") } }
+    if !more.is_empty() { out.push("\n## ${site.word("links")}\n\n$more") }
+    out
+}
+
+priv fn sitemap(pages: Vec<Page>, site: Settings) -> str {
+    let out = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n"
+    for p in pages {
+        let day = if p.updated.is_empty() { "" } else { "<lastmod>${p.updated}</lastmod>" }
+        for path in [p.path.clone(), p.twin.clone()] { out.push("  <url><loc>${html.escape_text(address_of(site.address, path))}</loc>$day</url>\n") }
+    }
+    out.push("  <url><loc>${html.escape_text(site.address)}llms.txt</loc></url>\n</urlset>\n")
+    out
+}

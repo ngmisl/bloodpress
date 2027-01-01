@@ -1,0 +1,140 @@
+/// Looks at the finished pages: every link and picture has to lead somewhere, whoever wrote it, the page, the
+/// settings or the template.
+namespace bloodpress
+
+/// A finished page.
+pub struct Sheet {
+    pub path: str
+    pub file: str
+    pub source: str
+    pub html: str
+}
+
+priv struct Ref {
+    tag: str
+    to: str
+}
+
+priv struct Seen {
+    ids: Set<str>
+    refs: Vec<Ref>
+}
+
+/// `template` is the file the template came from, and its text.
+pub fn check_links(sheets: Vec<Sheet>, paths: Set<str>, site: Settings, template: (str, str), mut problems: Vec<Problem>) {
+    let seen: Map<str, Seen> = []
+    for s in sheets { seen.insert(s.path.clone(), look(s, site, template, mut problems)) }
+    for s in sheets {
+        let .Some(mine) = seen.get_view(s.path) else { continue }
+        for r in mine.refs {
+            let wrong = check_ref(r, s.path, paths, seen, site)
+            if wrong is .Some(w) {
+                let (file, line) = place(r.to, s, site, template)
+                report(mut problems, file, line, w.0, w.1)
+            }
+        }
+    }
+}
+
+/// Collects the ids and the addresses on a page.
+priv fn look(s: Sheet, site: Settings, template: (str, str), mut problems: Vec<Problem>) -> Seen {
+    let out = Seen { ids: [], refs: [] }
+    let .Ok(tree) = try html.parse(std.bytes.of_str(s.html)) else {
+        report(mut problems, s.file, 0, "the page is too large or nested too deep", "Split it into several pages.")
+        return out
+    }
+    for n in tree.nodes() {
+        let social = false
+        for a in n.attrs { if a.name == "property" && a.value == "og:image" { social = true } }
+        if n.tag == "img" {
+            let has_alt = false
+            for a in n.attrs { if a.name == "alt" { has_alt = true } }
+            if !has_alt {
+                let src = ""
+                for a in n.attrs { if a.name == "src" { src = a.value.clone() } }
+                let (file, line) = place(src, s, site, template)
+                report(mut problems, file, line, "the picture `$src` has no alt text", "Add alt=\"…\" that says what it shows, or alt=\"\" if it is only decoration.")
+            }
+        }
+        for a in n.attrs {
+            match a.name {
+                "id" => {
+                    if !out.ids.insert(a.value.clone()) {
+                        let (file, line) = place(a.value, s, site, template)
+                        report(mut problems, file, line, "the id `${a.value}` is there twice on the page", "Ids have to differ. Change one of them.")
+                    }
+                },
+                "href" | "src" | "poster" | "action" | "formaction" | "data" => out.refs.push(Ref { tag: n.tag.clone(), to: a.value.clone() }),
+                "content" => if social { out.refs.push(Ref { tag: "img", to: a.value.clone() }) },
+                "srcset" => {
+                    for part in a.value.split(",") {
+                        let to = (try part.trim().split(" ").get(0)).ok() ?? ""
+                        out.refs.push(Ref { tag: "img", to })
+                    }
+                },
+                _ => (),
+            }
+        }
+    }
+    out
+}
+
+/// What is wrong with an address, and what to do. Addresses on other servers are not looked at.
+priv fn check_ref(r: Ref, page: str, paths: Set<str>, seen: Map<str, Seen>, site: Settings) -> Option<(str, str)> {
+    if !html.is_safe_url(r.to) && !(r.tag == "img" && r.to.starts_with("data:image/")) {
+        return .Some(("the address `${r.to}` is refused", "An address can go to a page or file of this site, or to https:, http:, mailto: or tel:."))
+    }
+    let own = r.to.starts_with(site.address)
+    if is_elsewhere(r.to) && !own { return .None }
+    let to = if own { r.to[site.address.len()..].clone() } else { r.to.clone() }
+    let hash = to.find("#") ?? to.len()
+    let path = to[0..hash].clone()
+    path = path[0..path.find("?") ?? path.len()].clone()
+    if !own && path.starts_with("/") {
+        return .Some(("`${r.to}` starts at the server, not at this site", "Write it without the / in front, seen from the folder of the page."))
+    }
+    let target = if path.is_empty() && !own { page.clone() } else {
+        let .Some(folded) = fold_path(if own { "" } else { folder_of(page) }, path) else {
+            return .Some(("`${r.to}` leads out of the site", "Use fewer `../`. Files of the site are in files/."))
+        }
+        if folded.is_empty() || folded.ends_with("/") { "${folded}index.html" } else { folded }
+    }
+    if !paths.contains(target) {
+        return match r.tag {
+            "img" | "source" | "video" | "audio" => .Some(("the picture or film `${r.to}` is not there", "Put it at files/$target, or correct the name.")),
+            "script" | "link" => .Some(("the file `${r.to}` is not there", "Put it at files/$target, or take it out of the settings.")),
+            _ => .Some(("the link to `${r.to}` leads nowhere", near(target, paths))),
+        }
+    }
+    if hash + 1 < to.len() && seen.get_view(target) is .Some(there) {
+        let id = ""
+        try { std.url.decode_segment(to[hash + 1..], mut id)? } catch { std.Malformed { .. } => () }
+        if !there.ids.contains(id) && id != "top" {
+            return .Some(("there is no `#$id` on $target", "Give the heading this id: ## Its text {#$id}"))
+        }
+    }
+    .None
+}
+
+priv fn near(target: str, paths: Set<str>) -> str {
+    for end in [".html", "/index.html"] { if paths.contains("$target$end") { return "Write ${"$target$end".replace("/index.html", "/")}" } }
+    "A page `pages/name.md` is `name.html` here, and `files/name.pdf` is `name.pdf`."
+}
+
+/// Where an address was written: on the page, in the settings or in the template.
+priv fn place(to: str, s: Sheet, site: Settings, template: (str, str)) -> (str, u64) {
+    let plain = ""
+    try { std.url.decode_segment(to, mut plain)? } catch { std.Malformed { .. } => plain = to.clone() }
+    let short = plain.clone()
+    while short.starts_with("../") { short = short[3..].clone() }
+    let bare = short.replace("index.html#", "#").replace(site.address, "")
+    for want in [to.clone(), plain, short, bare] {
+        let n = find_line(s.source, 1, want)
+        if n > 0 { return (s.file.clone(), n) }
+        let n = find_line(site.text, 1, want)
+        if n > 0 { return ("site.toml", n) }
+        let n = find_line(template.1, 1, want)
+        if n > 0 { return (template.0.clone(), n) }
+    }
+    (s.file.clone(), 0)
+}

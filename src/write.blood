@@ -1,0 +1,104 @@
+/// Writes a finished site. It is built beside the old one and then takes its place in one step, so there is
+/// always a whole site in the output folder, the old one or the new one.
+namespace bloodpress
+
+/// The list of files that bloodpress wrote. A folder is only replaced if it holds nothing else.
+pub const LIST: str = ".bloodpress"
+
+/// `site` is the folder of the site, `out` the one to write.
+pub fn write_site(site: str, out: str, made: Made, mut problems: Vec<Problem>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let parent = folder_of(out)
+    if !parent.is_empty() { std.sys.Fs.make_dir_all(parent)? }
+    let there = std.sys.Fs.exists(out)?
+    if there && std.sys.Fs.stat(out)?.kind != .Dir {
+        report(mut problems, out, 0, "this is not a folder", "Name another one with -o, or remove it.")
+        return
+    }
+    let whole = std.sys.Fs.resolve(out)?
+    let home = std.sys.Fs.resolve(site)?
+    for inner in ["pages", "files"] {
+        if "$whole/".starts_with("$home/$inner/") {
+            report(mut problems, out, 0, "the output can't go into $inner/ of the site itself", "Name another folder with -o.")
+            return
+        }
+    }
+    if there && !only_ours(whole, mut problems)? { return }
+
+    // Beside the output, because a folder can only change places within one file system.
+    let fresh = "${folder_of(whole)}/.${(try std.path.file_name(whole)).ok() ?? "site"}.bloodpress-new"
+    // What an interrupted build left.
+    std.sys.Fs.remove_tree(fresh)?
+    std.sys.Fs.make_dir_all(fresh)?
+    errdefer remove_quietly(fresh)
+    let list: Vec<str> = []
+    let folders: Set<str> = []
+    for t in made.texts {
+        write_new(fresh, t.0, t.1, mut folders)?
+        list.push(t.0.clone())
+    }
+    for path in made.copies {
+        write_new(fresh, path, read_file("$site/files/$path")?, mut folders)?
+        list.push(path.clone())
+    }
+    list.sort()
+    write_new(fresh, LIST, "${std.text.join(list, "\n")}\n", mut folders)?
+    for f in folders.items_view() { sync_folder("$fresh/$f")? }
+    sync_folder(fresh)?
+    if there { std.sys.Fs.exchange(fresh, whole)? } else { std.sys.Fs.rename(fresh, whole)? }
+    sync_folder(folder_of(whole))?
+    // After the exchange, this is the old site.
+    std.sys.Fs.remove_tree(fresh)?
+}
+
+fn remove_quietly(path: str) needs { std.sys.Fs } {
+    let _ = try std.sys.Fs.remove_tree(path)
+}
+
+fn sync_folder(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(path))?
+}
+
+fn write_new(root: str, path: str, bytes: [u8], mut folders: Set<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let folder = folder_of(path)
+    if !folder.is_empty() && !folders.contains(folder) {
+        std.sys.Fs.make_dir_all("$root/$folder")?
+        let f = folder.clone()
+        while !f.is_empty() {
+            folders.insert(f.clone())
+            f = folder_of(f)
+        }
+    }
+    let fd = std.sys.Fs.open("$root/$path", .CreateNew)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.write_all(fd, bytes)?
+    std.sys.Fs.sync(fd, .Ordered)?
+}
+
+/// Whether everything in `out` was written by bloodpress.
+fn only_ours(out: str, mut problems: Vec<Problem>) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    let ours: Set<str> = []
+    ours.insert(LIST.clone())
+    if std.sys.Fs.exists("$out/$LIST")? {
+        for line in std.text.from_utf8_lossy(read_file("$out/$LIST")?).split("\n") { ours.insert(line.clone()) }
+    }
+    let other = first_other(out, "", ours)?
+    if other is .Some(path) {
+        report(mut problems, "$out/$path", 0, "bloodpress did not write this, and would delete it", "Name another folder with -o, or move the file away. Files for the site go into files/.")
+        return false
+    }
+    true
+}
+
+fn first_other(out: str, below: str, ours: Set<str>) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let here = std.sys.Fs.list_lossless("$out/$below")?
+    if !here.invalid.is_empty() { return .Some(below.clone()) }
+    for e in here.entries {
+        let path = "$below${e.name}"
+        if e.kind == .Dir {
+            if first_other(out, "$path/", ours)? is .Some(other) { return .Some(other) }
+        } else if !ours.contains(path) {
+            return .Some(path)
+        }
+    }
+    .None
+}

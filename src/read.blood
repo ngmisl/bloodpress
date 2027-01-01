@@ -1,0 +1,157 @@
+/// Reads a site folder. Nothing outside of it is read: links to other places in the file system are refused.
+namespace bloodpress
+
+pub struct Source {
+    pub settings: str
+    pub template: Option<str>
+    pub style: Option<str>
+    /// The pages: their path below `pages/`, and their text.
+    pub pages: Vec<(str, str)>
+    /// The paths below `files/`.
+    pub files: Vec<str>
+    pub sizes: Map<str, (u32, u32)>
+}
+
+/// A text of a site has no reason to be longer, and a file that is copied no reason to be that long.
+const TEXT_LIMIT: u64 = 8_388_608
+const FILE_LIMIT: u64 = 536_870_912
+
+pub fn read_site(folder: str, mut problems: Vec<Problem>) -> Source needs { std.sys.Fs } fails { std.sys.IoError } {
+    let src = Source { settings: "", template: .None, style: .None, pages: [], files: [], sizes: [] }
+    if !std.sys.Fs.exists("$folder/site.toml")? {
+        report(mut problems, "$folder/site.toml", 0, "there is no site.toml", "Name the folder of a site. `bloodpress new FOLDER` makes one.")
+        return src
+    }
+    src.settings = read_text_file(folder, "site.toml", mut problems)? ?? ""
+    if std.sys.Fs.exists("$folder/template.html")? { src.template = read_text_file(folder, "template.html", mut problems)? }
+    if std.sys.Fs.exists("$folder/style.css")? { src.style = read_text_file(folder, "style.css", mut problems)? }
+    let names: Vec<str> = []
+    walk(folder, "pages", mut names, mut problems)?
+    for name in names {
+        let inside = name[6..].clone()
+        if inside.starts_with(".") || inside.contains("/.") { continue }
+        if !inside.ends_with(".md") || inside.ends_with("/.md") {
+            report(mut problems, name, 0, "this is not a page", "pages/ is for files that end in .md. Put everything else into files/.")
+            continue
+        }
+        if read_text_file(folder, name, mut problems)? is .Some(text) { src.pages.push((inside, text)) }
+    }
+    if std.sys.Fs.exists("$folder/files")? {
+        let files: Vec<str> = []
+        walk(folder, "files", mut files, mut problems)?
+        for name in files {
+            let inside = name[6..].clone()
+            if size_of_picture(folder, name)? is .Some(size) { src.sizes.insert(inside.clone(), size) }
+            src.files.push(inside)
+        }
+    }
+    src
+}
+
+/// All files below `below`, sorted, without following a link.
+fn walk(folder: str, below: str, mut found: Vec<str>, mut problems: Vec<Problem>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !std.sys.Fs.exists("$folder/$below")? {
+        report(mut problems, below, 0, "the folder is not there", "Make it, and put index.md into it.")
+        return
+    }
+    let kind = std.sys.Fs.stat("$folder/$below")?.kind
+    if kind != .Dir {
+        refuse_kind(below, kind, mut problems)
+        return
+    }
+    let here = std.sys.Fs.list_lossless("$folder/$below")?
+    if !here.invalid.is_empty() {
+        report(mut problems, below, 0, "the name of a file in this folder is not valid UTF-8", "Rename it.")
+    }
+    for e in here.entries {
+        let path = "$below/${e.name}"
+        if !is_plain_name(e.name) {
+            report(mut problems, below, 0, "the name of a file in this folder has a backslash or a control character", "Rename it.")
+            continue
+        }
+        match e.kind {
+            .Dir => walk(folder, path, mut found, mut problems)?,
+            .File => found.push(path),
+            _ => refuse_kind(path, e.kind, mut problems),
+        }
+    }
+}
+
+priv fn refuse_kind(path: str, kind: std.sys.FileKind, mut problems: Vec<Problem>) {
+    if kind == .Symlink {
+        report(mut problems, path, 0, "this is a link to another place in the file system", "Put the file itself here. bloodpress does not follow such links.")
+    } else {
+        report(mut problems, path, 0, "this is neither a file nor a folder of the kind that belongs here", "Remove it.")
+    }
+}
+
+pub fn read_file(path: str) -> std.bytes.Bytes needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.read_regular_bounded_nofollow(path, FILE_LIMIT)?
+}
+
+fn read_text_file(folder: str, name: str, mut problems: Vec<Problem>) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let stat = std.sys.Fs.stat("$folder/$name")?
+    if stat.kind != .File {
+        refuse_kind(name, stat.kind, mut problems)
+        return .None
+    }
+    if stat.len > TEXT_LIMIT {
+        report(mut problems, name, 0, "the file is larger than 8 MiB", "Split it.")
+        return .None
+    }
+    let bytes = std.sys.Fs.read_regular_bounded_nofollow("$folder/$name", TEXT_LIMIT)?
+    let text = try { bytes.to_str()? } catch {
+        std.Malformed { at } => {
+            report(mut problems, name, line_of_byte(bytes, at), "this is not valid UTF-8", "Save the file as UTF-8.")
+            return .None
+        }
+    }
+    if text.starts_with("\u{feff}") { text = text[3..].clone() }
+    if text.contains("\r") { text = text.replace("\r\n", "\n") }
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        if (b < ' ' && b != '\n' && b != '\t') || b == 127 {
+            report(mut problems, name, line_of_byte(text, i), "a control character", "Remove it. Most editors can show it.")
+            return .None
+        }
+    }
+    .Some(text)
+}
+
+priv fn line_of_byte(bytes: [u8], at: u64) -> u64 {
+    let n: u64 = 1
+    for i in 0..at { if bytes[i] == '\n' { n += 1 } }
+    n
+}
+
+/// The size of a picture, or nothing for other files and for pictures of a kind we can't read.
+fn size_of_picture(folder: str, name: str) -> Option<(u32, u32)> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let low = std.text.ascii_lower_str(name)
+    if low.ends_with(".svg") { return svg_size(read_file("$folder/$name")?) }
+    for end in [".png", ".jpg", ".jpeg", ".gif", ".webp"] {
+        if !low.ends_with(end) { continue }
+        if image.probe(read_file("$folder/$name")?, image.Caps.default()) is .Some(h) { return .Some((h.w, h.h)) }
+    }
+    .None
+}
+
+/// From `width` and `height`, or else from `viewBox`.
+pub fn svg_size(bytes: [u8]) -> Option<(u32, u32)> {
+    let .Ok(tree) = try html.parse(bytes) else { return .None }
+    let .Some(svg) = tree.find_first(0, "svg") else { return .None }
+    let w = tree.attr(svg, "width")
+    let h = tree.attr(svg, "height")
+    if w is .Some(a) && h is .Some(b) && pixels(a) is .Some(x) && pixels(b) is .Some(y) { return .Some((x, y)) }
+    let .Some(box) = tree.attr(svg, "viewbox") else { return .None }
+    let parts: Vec<str> = []
+    for part in box.to_owned().replace(",", " ").split(" ") { if !part.is_empty() { parts.push(part.clone()) } }
+    if parts.len() != 4 { return .None }
+    if pixels(parts[2]) is .Some(x) && pixels(parts[3]) is .Some(y) { return .Some((x, y)) }
+    .None
+}
+
+priv fn pixels(text: str) -> Option<u32> {
+    let plain = if text.ends_with("px") { text[0..text.len() - 2].clone() } else { text.clone() }
+    let n = (try std.num.parse_f64(plain)).ok() ?? 0.0
+    if n >= 1.0 && n <= 100000.0 { .Some((n + 0.5).to_u32()) } else { .None }
+}

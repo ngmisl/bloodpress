@@ -1,0 +1,233 @@
+/// The inside of a paragraph, heading, list item or table cell: links, pictures, code, emphasis.
+namespace bloodpress
+
+/// The files that a site has, by their path from its root, and the sizes of its pictures.
+pub struct Shelf {
+    pub files: Set<str>
+    pub sizes: Map<str, (u32, u32)>
+}
+
+/// Where a text stands, for its links and for problems with it.
+pub struct Spot {
+    /// The file, its whole text, and the line of it to search from.
+    pub file: str
+    pub text: str
+    pub line: u64
+    /// The page that the text ends up on, and whether its links are written from the root of the site.
+    pub page: str
+    pub from_root: bool
+    pub raw_html: bool
+}
+
+/// The line that holds `needle`, or the one where the text starts.
+pub fn Spot.find(s: Spot, needle: str) -> u64 {
+    let n = find_line(s.text, s.line, needle)
+    if n > 0 { n } else { s.line }
+}
+
+pub struct Picture {
+    pub to: str
+    pub alt: str
+    pub caption: str
+}
+
+pub struct Line {
+    pub html: std.bytes.Bytes
+    pub plain: std.bytes.Bytes
+    /// How many letters read from right to left, and how many from left to right. Code doesn't count.
+    pub rtl: u64
+    pub ltr: u64
+    pub pictures: Vec<Picture>
+    pub only_pictures: bool
+    pub only_links: bool
+    /// Inside a link, and whether it is written or only its text, because its address was refused.
+    priv in_link: bool
+    priv linked: bool
+    /// Inside the description of a picture, where only the text counts.
+    priv in_picture: bool
+    priv picture: Picture
+}
+
+pub fn press_line(
+    text: [u8], cell: bool, spot: Spot, shelf: Shelf, mut inlines: md.Inlines, mut problems: Vec<Problem>,
+) -> Line {
+    let l = Line {
+        html: std.bytes.Bytes.with_capacity(text.len() + 64), plain: std.bytes.Bytes.new(), rtl: 0, ltr: 0, pictures: [],
+        only_pictures: true, only_links: true, in_link: false, linked: false, in_picture: false,
+        picture: Picture { to: "", alt: "", caption: "" },
+    }
+    if cell {
+        inlines.parse_cell(text) { ev => l.event(ev, spot, shelf, mut problems) }
+    } else {
+        inlines.parse(text) { ev => l.event(ev, spot, shelf, mut problems) }
+    }
+    l
+}
+
+/// Like `press_line`, for a short text from the settings. It has to be one paragraph.
+pub fn press_text(text: str, spot: Spot, shelf: Shelf, mut problems: Vec<Problem>) -> Line {
+    let out: Option<Line> = .None
+    let blocks: u64 = 0
+    md.parse_events(text, .Gfm) { batch, mut inlines =>
+        for ev in batch.events {
+            blocks += 1
+            if ev is .Para { text: span, .. } { out = .Some(press_line(span.slice(batch.text), false, spot, shelf, mut inlines, mut problems)) }
+        }
+    }
+    if blocks > 1 || out is .None {
+        report(mut problems, spot.file, spot.line, "this text has to be one paragraph", "Links, `code` and **bold** are fine in it, but no headings, lists or empty lines.")
+    }
+    match move out {
+        .Some(l) => l,
+        .None => Line {
+            html: std.bytes.Bytes.new(), plain: std.bytes.Bytes.new(), rtl: 0, ltr: 0, pictures: [], only_pictures: false,
+            only_links: false, in_link: false, linked: false, in_picture: false, picture: Picture { to: "", alt: "", caption: "" },
+        },
+    }
+}
+
+/// ` dir="rtl"` or ` dir="ltr"` if most letters of the line read the other way than the page does.
+pub fn Line.dir(l: Line, page_rtl: bool) -> str {
+    if l.rtl == 0 && l.ltr == 0 { return "" }
+    let rtl = l.rtl > l.ltr
+    if rtl == page_rtl { "" } else if rtl { " dir=\"rtl\"" } else { " dir=\"ltr\"" }
+}
+
+pub fn Line.text(l: Line) -> str { str_of(l.plain).trim() }
+
+priv fn str_of(b: [u8]) -> str { std.text.from_utf8_lossy(b) }
+
+priv fn Line.other(mut l: Line) {
+    l.only_pictures = false
+    if !l.in_link { l.only_links = false }
+}
+
+priv fn Line.letters(mut l: Line, text: str) {
+    l.plain.push_str(text)
+    for c in text.chars() {
+        if !std.text.is_alphabetic(c) { continue }
+        if is_rtl_char(c) { l.rtl += 1 } else { l.ltr += 1 }
+    }
+}
+
+/// Hebrew, Arabic, Syriac, Thaana, N'Ko, Adlam and their neighbours.
+priv fn is_rtl_char(c: u32) -> bool {
+    (c >= 0x0590 && c <= 0x08ff) || (c >= 0xfb1d && c <= 0xfdff) || (c >= 0xfe70 && c <= 0xfeff)
+        || (c >= 0x10800 && c <= 0x10fff) || (c >= 0x1e800 && c <= 0x1efff)
+}
+
+priv fn Line.event(mut l: Line, ev: md.Inline, spot: Spot, shelf: Shelf, mut problems: Vec<Problem>) {
+    if l.in_picture {
+        match ev {
+            .Text { text } | .Code { text } | .Autolink { text, .. } => l.picture.alt.push(str_of(text)),
+            .Break { .. } => l.picture.alt.push(" "),
+            .EndImage => {
+                l.in_picture = false
+                l.end_picture(spot, shelf, mut problems)
+            },
+            _ => (),
+        }
+        return
+    }
+    match ev {
+        .Text { text } => {
+            let t = str_of(text)
+            if !t.trim().is_empty() { l.other() }
+            html.escape_text_into(t, mut l.html)
+            l.letters(t)
+        },
+        .Code { text } => {
+            l.other()
+            let t = str_of(text)
+            l.html.push_str("<code>")
+            html.escape_text_into(t, mut l.html)
+            l.html.push_str("</code>")
+            l.plain.push_str(t)
+        },
+        .Html { text } => {
+            l.other()
+            let t = str_of(text)
+            if spot.raw_html {
+                l.html.push_str(t)
+            } else {
+                report(mut problems, spot.file, spot.find(t), "raw HTML: $t", "Write it as Markdown, or as \\< if it is just text. To allow HTML on this site, set raw_html = true in site.toml.")
+            }
+        },
+        .Autolink { kind, text, safe } => {
+            l.other()
+            let t = str_of(text)
+            let to = match kind {
+                .Email => "mailto:$t",
+                .Www => "https://$t",
+                _ => t.clone(),
+            }
+            if safe { l.open_link(to, "") } else { refuse_link(spot, to, mut problems) }
+            html.escape_text_into(t, mut l.html)
+            l.plain.push_str(t)
+            if safe { l.html.push_str("</a>") }
+        },
+        .Open { tag } => l.html.push_str(match tag { .Em => "<em>", .Strong => "<strong>", .Del => "<del>" }),
+        .Close { tag } => l.html.push_str(match tag { .Em => "</em>", .Strong => "</strong>", .Del => "</del>" }),
+        .Link { dest, title, .. } => {
+            l.only_pictures = false
+            l.in_link = true
+            let to = str_of(dest)
+            l.linked = html.is_safe_url(to)
+            let hint = match title { .Some(t) => str_of(t), .None => "" }
+            if l.linked { l.open_link(if spot.from_root { from_page(spot.page, to) } else { to }, hint) } else { refuse_link(spot, to, mut problems) }
+        },
+        .EndLink => {
+            l.in_link = false
+            if l.linked { l.html.push_str("</a>") }
+        },
+        .Image { dest, title, .. } => {
+            if !l.in_link { l.only_links = false }
+            l.in_picture = true
+            l.picture = Picture { to: str_of(dest), alt: "", caption: match title { .Some(t) => str_of(t), .None => "" } }
+        },
+        .EndImage => (),
+        .Break { kind } => {
+            l.html.push_str(if kind is .Hard { "<br>\n" } else { "\n" })
+            l.plain.push_byte(' ')
+        },
+    }
+}
+
+priv fn refuse_link(spot: Spot, to: str, mut problems: Vec<Problem>) {
+    report(mut problems, spot.file, spot.find(to), "a link to `$to` is refused", "A link can go to a page or file of this site, or to https:, http:, mailto: or tel:.")
+}
+
+priv fn Line.open_link(mut l: Line, to: str, hint: str) {
+    l.html.push_str("<a href=\"${href(to)}\"")
+    if !hint.is_empty() { l.html.push_str(" title=\"${html.escape_attr(hint)}\"") }
+    l.html.push_str(">")
+}
+
+priv fn Line.end_picture(mut l: Line, spot: Spot, shelf: Shelf, mut problems: Vec<Problem>) {
+    let p = std.mem.replace(mut l.picture, Picture { to: "", alt: "", caption: "" })
+    if is_elsewhere(p.to) {
+        report(mut problems, spot.file, spot.find(p.to), "the picture `${p.to}` is on another server", "Put it into files/ of this site, so that the page loads nothing from others.")
+    } else if p.alt.trim().is_empty() {
+        report(mut problems, spot.file, spot.find(p.to), "the picture `${p.to}` has no alt text", "Say between the brackets what it shows: ![…](${p.to})")
+    }
+    push_picture(mut l.html, p, spot, shelf, false)
+    l.pictures.push(p)
+}
+
+/// The element for a picture, with its size, so that nothing jumps while it loads. A `.webp` of the
+/// same name beside it is offered first.
+pub fn push_picture(mut out: std.bytes.Bytes, p: Picture, spot: Spot, shelf: Shelf, at_once: bool) {
+    let path = fold_path(folder_of(spot.page), p.to) ?? ""
+    let stem = match (try path.rfind(".")).ok() { .Some(dot) => path[0..dot].clone(), .None => path.clone() }
+    let webp = !path.ends_with(".webp") && shelf.files.contains("$stem.webp")
+    if webp {
+        let end = p.to.len() - (path.len() - stem.len())
+        out.push_str("<picture><source type=\"image/webp\" srcset=\"${href("${p.to[0..end]}.webp")}\">")
+    }
+    out.push_str("<img src=\"${href(p.to)}\"")
+    if shelf.sizes.get_view(path) is .Some(size) { out.push_str(" width=\"${size.0}\" height=\"${size.1}\"") }
+    out.push_str(" alt=\"${html.escape_attr(p.alt)}\"")
+    if !at_once { out.push_str(" loading=\"lazy\"") }
+    out.push_str(">")
+    if webp { out.push_str("</picture>") }
+}

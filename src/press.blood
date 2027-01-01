@@ -1,0 +1,462 @@
+/// Turns the Markdown of a page into the sections of its HTML, and into its Markdown twin.
+namespace bloodpress
+
+/// A section that a `##` heading opens: its id and its lines in the body.
+pub struct Section {
+    pub id: str
+    pub from: u64
+    pub to: u64
+}
+
+/// What a page became.
+pub struct Pressed {
+    pub html: str
+    /// The text of its one large heading.
+    pub heading: str
+    pub has_hero: bool
+    pub sections: Vec<Section>
+    /// The lines of the body without `:::` lines and raw HTML, for the Markdown twin and `llms.txt`.
+    pub lines: Vec<Option<str>>
+}
+
+priv struct Press {
+    out: std.bytes.Bytes
+    /// The pictures of the hero, which stand after its text.
+    art: std.bytes.Bytes
+    room: Option<Room>
+    /// A section, and in it a card or a column.
+    in_section: bool
+    in_part: bool
+    /// Open lists and quotes. An `<li` waits for its first text, to get the right `dir`.
+    depth: u64
+    li_waits: bool
+    heading: str
+    heading_html: str
+    /// Its first and last line in the body.
+    heading_lines: Option<(u64, u64)>
+    heroes: u64
+    ids: Set<str>
+    sections: Vec<Section>
+    marks_seen: u64
+    /// Lines of raw HTML, which the twin leaves out.
+    raw: Vec<(u64, u64)>
+    /// Lines that open a block of code with a copy button.
+    copies: Vec<u64>
+}
+
+pub fn press_page(page: Page, site: Settings, shelf: Shelf, mut problems: Vec<Problem>) -> Pressed {
+    let p = Press {
+        out: std.bytes.Bytes.with_capacity(page.body.len() * 2), art: std.bytes.Bytes.new(), room: .None, in_section: false,
+        in_part: false, depth: 0, li_waits: false, heading: "", heading_html: "", heading_lines: .None, heroes: 0, ids: [],
+        sections: [], marks_seen: 0, raw: [], copies: [],
+    }
+    // Ids that the theme uses itself.
+    p.ids.insert("main")
+    let starts = line_starts(page.body)
+    md.parse_events(page.body, .Gfm) { batch, mut inlines =>
+        for i in 0..batch.events.len() { p.block(batch, i, starts, page, site, shelf, mut inlines, mut problems) }
+    }
+    if p.marks_seen < page.marks.len() {
+        report(mut problems, page.file, page.first + page.marks[p.marks_seen].line, "this `:::` line is inside raw HTML", "Put an empty line above it.")
+    }
+    p.close_room()
+    p.close_section(starts.len())
+    let html = p.finish(page)
+    Pressed {
+        html,
+        heading: if p.heading.is_empty() { page.title.clone() } else { p.heading.clone() },
+        has_hero: p.heroes > 0,
+        sections: p.sections.clone(),
+        lines: p.twin_lines(page),
+    }
+}
+
+/// Without a hero of its own, a page gets a plain one: its heading, and its description if it has one.
+priv fn Press.finish(mut p: Press, page: Page) -> str {
+    let body = std.mem.replace(mut p.out, std.bytes.Bytes.new()).into_str_lossy()
+    if p.heroes > 0 { return body }
+    let title = if p.heading_html.is_empty() { html.escape_text(page.title) } else { p.heading_html.clone() }
+    let lede = if page.description.is_empty() { "" } else { "<p class=\"lede\">${html.escape_text(page.description)}</p>\n" }
+    "<section class=\"hero hero-plain\">\n<div class=\"wrap hero-inner\">\n<div class=\"hero-copy\">\n<h1 class=\"title\">$title</h1>\n$lede</div>\n</div>\n</section>\n$body"
+}
+
+priv fn Press.open_section(mut p: Press) {
+    if p.in_section { return }
+    p.out.push_str("<section class=\"section\">\n<div class=\"wrap\">\n")
+    p.in_section = true
+}
+
+priv fn Press.close_section(mut p: Press, line: u64) {
+    if p.in_section { p.out.push_str("</div>\n</section>\n") }
+    p.in_section = false
+    let n = p.sections.len()
+    if n > 0 && p.sections[n - 1].to == 0 { p.sections[n - 1].to = line }
+}
+
+priv fn Press.close_part(mut p: Press) {
+    if !p.in_part { return }
+    p.out.push_str(if p.room is .Some(.Cards) { "</article>\n" } else { "</div>\n" })
+    p.in_part = false
+}
+
+priv fn Press.close_room(mut p: Press) {
+    p.close_part()
+    match p.room {
+        .None => (),
+        .Some(.Hero) => {
+            p.out.push_str("</div>\n")
+            if !p.art.is_empty() {
+                p.out.push_str("<div class=\"hero-art\">\n")
+                p.out.push_bytes(p.art)
+                p.out.push_str("</div>\n")
+                p.art.clear()
+            }
+            p.out.push_str("</div>\n</section>\n")
+        },
+        .Some(.Cards) | .Some(.Columns) | .Some(.Small) => p.out.push_str("</div>\n"),
+    }
+    p.room = .None
+}
+
+priv fn Press.open_room(mut p: Press, room: Room, line: u64, page: Page, mut problems: Vec<Problem>) {
+    p.close_room()
+    match room {
+        .Hero => {
+            p.close_section(line)
+            p.heroes += 1
+            if p.heroes > 1 { report(mut problems, page.file, page.first + line, "a second hero on the page", "One page has one hero. Use ::: cards or a picture here.") }
+            p.out.push_str("<section class=\"hero\">\n<div class=\"wrap hero-inner\">\n<div class=\"hero-copy\">\n")
+        },
+        .Cards => { p.open_section(); p.out.push_str("<div class=\"cards\">\n") },
+        .Columns => { p.open_section(); p.out.push_str("<div class=\"columns\">\n") },
+        .Small => { p.open_section(); p.out.push_str("<div class=\"small\">\n") },
+    }
+    p.room = .Some(room)
+}
+
+/// A free id: the one that is asked for, or with a number behind it.
+priv fn Press.free_id(mut p: Press, want: str) -> str {
+    let id = want.clone()
+    let n: u64 = 1
+    while p.ids.contains(id) {
+        n += 1
+        id = "$want-$n"
+    }
+    p.ids.insert(id.clone())
+    id
+}
+
+/// `What it is` becomes `what-it-is`. Letters of every script stay.
+pub fn slug(text: str) -> str {
+    let out = ""
+    for c in text.chars() {
+        if std.text.is_alphanumeric(c) {
+            out.push_char(std.text.lower_char(c))
+        } else if (std.text.is_whitespace(c) || c == '-' || c == '_') && !out.is_empty() && !out.ends_with("-") {
+            out.push("-")
+        }
+    }
+    if out.ends_with("-") { out = out[0..out.len() - 1].clone() }
+    if out.is_empty() { "section" } else { out }
+}
+
+/// Writes the `<li` that waits, now that the direction of its text is known.
+priv fn Press.end_li(mut p: Press, dir: str) {
+    if !p.li_waits { return }
+    p.out.push_str(dir)
+    p.out.push_str(">")
+    p.li_waits = false
+}
+
+priv fn Press.block(
+    mut p: Press, batch: md.Batch, i: u64, starts: [u64], page: Page, site: Settings, shelf: Shelf, mut inlines: md.Inlines,
+    mut problems: Vec<Problem>,
+) {
+    let line = line_at(starts, batch.sources[i].start)
+    let at = page.first + line
+    if batch.events[i] is .Rule && p.marks_seen < page.marks.len() && page.marks[p.marks_seen].line == line {
+        let mark = page.marks[p.marks_seen]
+        p.marks_seen += 1
+        if mark.room is .Some(room) { p.open_room(room, line, page, mut problems) } else { p.close_room() }
+        return
+    }
+    let spot = Spot {
+        file: page.file.clone(), text: page.text.clone(), line: at, page: page.path.clone(), from_root: false, raw_html: site.raw_html,
+    }
+    if batch.events[i] is .Heading { level, text } {
+        let l = press_line(text.slice(batch.text), false, spot, shelf, mut inlines, mut problems)
+        p.end_li("")
+        p.head(level, l, line, line_at(starts, batch.sources[i].end - 1), page, mut problems)
+        return
+    }
+    if p.room is .None && p.depth == 0 { p.open_section() }
+    if (p.room is .Some(.Cards) || p.room is .Some(.Columns)) && !p.in_part {
+        let name = if p.room is .Some(.Cards) { "card" } else { "column" }
+        report(mut problems, page.file, at, "this stands before the first $name", "Every $name begins with a heading: ### Its title")
+    }
+    match batch.events[i] {
+        .Heading { .. } => (),
+        .Rule => p.out.push_str("<hr>\n"),
+        .Quote { count } => {
+            p.end_li("")
+            for _ in 0..count { p.out.push_str("<blockquote>\n") }
+            p.depth += count
+        },
+        .EndQuote { count } => {
+            for _ in 0..count { p.out.push_str("</blockquote>\n") }
+            p.depth -= count
+        },
+        .Item { kind, position, task } => {
+            p.end_li("")
+            if position is .First { .. } {
+                p.depth += 1
+                match kind {
+                    .Bullet => p.out.push_str(if p.room is .Some(.Hero) { "<ul class=\"badges\">\n" } else if task is .None { "<ul>\n" } else { "<ul class=\"marks\">\n" }),
+                    .Ordered { start } => p.out.push_str(if start == 1 { "<ol>\n" } else { "<ol start=\"$start\">\n" }),
+                }
+            }
+            p.out.push_str(match task { .None => "<li", .Checked => "<li class=\"yes\"", .Unchecked => "<li class=\"no\"" })
+            p.li_waits = true
+        },
+        .EndItem => { p.end_li(""); p.out.push_str("</li>\n") },
+        .EndList { kind, count } => {
+            p.end_li("")
+            for _ in 0..count { p.out.push_str(if kind is .Bullet { "</li>\n</ul>\n" } else { "</li>\n</ol>\n" }) }
+            p.depth -= count
+        },
+        .Para { text, .. } => {
+            let l = press_line(text.slice(batch.text), false, spot, shelf, mut inlines, mut problems)
+            p.para(l, md.is_tight_para(batch.events, i), spot, page, shelf)
+        },
+        .Code { info, text } => {
+            p.end_li("")
+            p.code(std.text.from_utf8_lossy(info.slice(batch.text)), std.text.from_utf8_lossy(text.slice(batch.text)), line, page, site)
+        },
+        .Raw { text } => {
+            p.end_li("")
+            let raw = std.text.from_utf8_lossy(text.slice(batch.text))
+            if site.raw_html {
+                p.out.push_str(raw)
+                if !raw.ends_with("\n") { p.out.push_str("\n") }
+                p.raw.push((line, line_at(starts, batch.sources[i].end - 1)))
+            } else {
+                let tag = (try raw.trim().lines().get(0)).ok() ?? ""
+                report(mut problems, page.file, at, "raw HTML: $tag", "Write it as Markdown, or as \\< if it is just text. To allow HTML on this site, set raw_html = true in site.toml.")
+            }
+        },
+        .Table { text, layout } => {
+            p.end_li("")
+            p.table(batch, text, layout, spot, page, shelf, mut inlines, mut problems)
+        },
+    }
+}
+
+priv fn Press.head(mut p: Press, level: u64, l: Line, line: u64, last: u64, page: Page, mut problems: Vec<Problem>) {
+    let at = page.first + line
+    let shown = str_of(l.html)
+    let dir = l.dir(page.rtl)
+    if l.text().is_empty() {
+        report(mut problems, page.file, at, "an empty heading", "Write its text behind the #, or remove it.")
+        return
+    }
+    if level == 1 {
+        let first = !p.in_section && p.room is .None
+        if !p.heading.is_empty() {
+            report(mut problems, page.file, at, "a second heading with one #", "A page has one. Use ## for its sections.")
+        } else if !(p.room is .Some(.Hero)) && !first {
+            report(mut problems, page.file, at, "the heading with one # comes too late", "Put it first on the page or into the hero, or use ##.")
+        }
+        p.heading = l.text()
+        p.heading_lines = .Some((line, last))
+        p.heading_html = shown.clone()
+        if p.room is .Some(.Hero) { p.out.push_str("<h1 class=\"title\"$dir>$shown</h1>\n") }
+        return
+    }
+    let own: Option<str> = .None
+    for pair in page.ids { if pair.0 == line { own = .Some(pair.1.clone()) } }
+    let id = match own {
+        .Some(name) => {
+            if p.ids.contains(name) { report(mut problems, page.file, at, "the id `$name` is there twice", "Give this heading another one, or none.") }
+            p.ids.insert(name.clone())
+            name.clone()
+        },
+        .None => p.free_id(slug(l.text())),
+    }
+    if level == 2 && p.depth == 0 {
+        if p.room is .Some(_) {
+            report(mut problems, page.file, at, "a ## heading inside a `:::` block", "Close the block above it with a line of just :::, or use ### here.")
+            return
+        }
+        p.close_section(line)
+        p.sections.push(Section { id: id.clone(), from: line, to: 0 })
+        p.out.push_str("<section class=\"section\" id=\"${html.escape_attr(id)}\">\n<div class=\"wrap\">\n<h2$dir>$shown</h2>\n")
+        p.in_section = true
+        return
+    }
+    if level == 3 && p.depth == 0 && p.room is .Some(room) && room != .Hero && room != .Small {
+        p.close_part()
+        p.out.push_str(if room == .Cards { "<article class=\"card\">\n" } else { "<div class=\"column\">\n" })
+        p.in_part = true
+    }
+    if p.room is .None && p.depth == 0 { p.open_section() }
+    p.out.push_str("<h$level id=\"${html.escape_attr(id)}\"$dir>$shown</h$level>\n")
+}
+
+priv fn Press.para(mut p: Press, l: Line, tight: bool, spot: Spot, page: Page, shelf: Shelf) {
+    let dir = l.dir(page.rtl)
+    let in_hero = p.room is .Some(.Hero) && p.depth == 0
+    if l.only_pictures && !l.pictures.is_empty() && p.depth == 0 {
+        let out = std.bytes.Bytes.new()
+        if l.pictures.len() > 1 { out.push_str("<div class=\"gallery\">\n") }
+        for picture in l.pictures {
+            out.push_str("<figure class=\"shot\">")
+            push_picture(mut out, picture, spot, shelf, in_hero)
+            if !picture.caption.is_empty() { out.push_str("<figcaption>${html.escape_text(picture.caption)}</figcaption>") }
+            out.push_str("</figure>\n")
+        }
+        if l.pictures.len() > 1 { out.push_str("</div>\n") }
+        if in_hero { p.art.push_bytes(out) } else { p.out.push_bytes(out) }
+        return
+    }
+    if tight {
+        p.end_li(dir)
+        p.out.push_bytes(l.html)
+        return
+    }
+    p.end_li("")
+    let class = if !in_hero { "" } else if l.only_links { " class=\"actions\"" } else if p.heading.is_empty() { " class=\"eyebrow\"" } else { " class=\"lede\"" }
+    p.out.push_str("<p$class$dir>")
+    p.out.push_bytes(l.html)
+    p.out.push_str("</p>\n")
+}
+
+priv fn Press.code(mut p: Press, info: str, text: str, line: u64, page: Page, site: Settings) {
+    let words: Vec<str> = []
+    for w in info.split(" ") { if !w.is_empty() { words.push(w.clone()) } }
+    let copy = !words.is_empty() && words[words.len() - 1] == "copy"
+    if copy { p.copies.push(line) }
+    let language = if words.is_empty() || words[0] == "copy" { "" } else { words[0].clone() }
+    let code = text.trim_end()
+    // Code reads from left to right on every page.
+    let dir = if page.rtl { " dir=\"ltr\"" } else { "" }
+    let one = copy && !code.contains("\n")
+    if one { p.out.push_str("<div class=\"command\"$dir><code>") } else {
+        if copy { p.out.push_str("<div class=\"code-box\"$dir>") }
+        p.out.push_str("<pre class=\"code\"$dir><code>")
+    }
+    push_code(mut p.out, language, code)
+    p.out.push_str(if one { "</code>" } else { "</code></pre>" })
+    if copy {
+        p.out.push_str("<button class=\"copy\" type=\"button\" data-done=\"${html.escape_attr(site.word("copied"))}\" hidden>${html.escape_text(site.word("copy"))}</button></div>")
+    }
+    p.out.push_str("\n")
+}
+
+/// Code with its comments, strings, keywords and numbers marked, if the language is a known one.
+priv fn push_code(mut out: std.bytes.Bytes, language: str, code: str) {
+    if syntax.lang_from_name(language) == syntax.Lang.Plain {
+        html.escape_text_into(code, mut out)
+        return
+    }
+    let lexer = syntax.start(language)
+    let spans: Vec<syntax.Span> = []
+    let first = true
+    for line in code.split("\n") {
+        if !first { out.push_byte('\n') }
+        first = false
+        syntax.lex_line(mut lexer, line, mut spans)
+        for s in spans {
+            let class = match s.tone {
+                .Comment => "c",
+                .StringLit => "s",
+                .Keyword => "k",
+                .Number => "n",
+                .Addition => "a",
+                .Deletion => "d",
+                _ => "",
+            }
+            if !class.is_empty() { out.push_str("<span class=\"$class\">") }
+            html.escape_text_into(line[s.start..s.end], mut out)
+            if !class.is_empty() { out.push_str("</span>") }
+        }
+    }
+}
+
+priv fn Press.table(
+    mut p: Press, batch: md.Batch, span: md.Span, layout: md.TableLayout, spot: Spot, page: Page, shelf: Shelf,
+    mut inlines: md.Inlines, mut problems: Vec<Problem>,
+) {
+    let text = span.slice(batch.text)
+    let columns = batch.columns[layout.start..layout.end]
+    p.out.push_str("<div class=\"table-wrap\"><table>\n<thead><tr>")
+    for c in columns {
+        let l = press_line(c.cell.slice(text), true, spot, shelf, mut inlines, mut problems)
+        p.out.push_str("<th scope=\"col\"${side_of(c.align)}${l.dir(page.rtl)}>")
+        p.out.push_bytes(l.html)
+        p.out.push_str("</th>")
+    }
+    p.out.push_str("</tr></thead>\n<tbody>\n")
+    let cells: Vec<md.Span> = []
+    let at = layout.body
+    while at < text.len() {
+        let end = std.bytes.find_byte(text, at, text.len(), '\n')
+        let row = text[at..end]
+        md.split_table_row(row, mut cells)
+        p.out.push_str("<tr>")
+        for i in 0..columns.len() {
+            let cell: [u8] = if i < cells.len() { cells[i].slice(row) } else { row[0..0] }
+            let l = press_line(cell, true, spot, shelf, mut inlines, mut problems)
+            p.out.push_str("<td${side_of(columns[i].align)}${l.dir(page.rtl)}>")
+            p.out.push_bytes(l.html)
+            p.out.push_str("</td>")
+        }
+        p.out.push_str("</tr>\n")
+        at = end + 1
+    }
+    p.out.push_str("</tbody>\n</table></div>\n")
+}
+
+priv fn side_of(align: md.Align) -> str {
+    match align {
+        .Right => " class=\"right\"",
+        .Center => " class=\"center\"",
+        _ => "",
+    }
+}
+
+/// The body as plain Markdown: the page's large heading on top, and nothing that only the HTML needs.
+priv fn Press.twin_lines(p: Press, page: Page) -> Vec<Option<str>> {
+    let out: Vec<Option<str>> = []
+    let n: u64 = 0
+    for line in page.body.split("\n") {
+        let gone = p.heading_lines is .Some(h) && n >= h.0 && n <= h.1
+        for m in page.marks { if m.line == n { gone = true } }
+        for r in p.raw { if n >= r.0 && n <= r.1 { gone = true } }
+        if gone {
+            out.push(.None)
+        } else if p.copies.contains(n) {
+            let text = line.trim_end()
+            out.push(.Some(text[0..text.len() - 4].trim_end()))
+        } else {
+            out.push(.Some(line.clone()))
+        }
+        n += 1
+    }
+    out
+}
+
+/// The lines from `from` up to `to`. Where lines were taken out, one empty line stays.
+pub fn join_lines(lines: [Option<str>], from: u64, to: u64) -> str {
+    let out = ""
+    let gap = true
+    let cut = true
+    for i in from..std.num.min(to, lines.len()) {
+        let .Some(line) = lines[i] else { cut = true; continue }
+        if line.is_empty() && gap && cut { continue }
+        gap = line.is_empty()
+        if !gap { cut = false }
+        out.push(line)
+        out.push("\n")
+    }
+    out.trim_end()
+}

@@ -1,0 +1,233 @@
+/// Fills the template of the theme, or the one that the site brings, with a page.
+namespace bloodpress
+
+/// A `{{marker}}` and what takes its place.
+pub struct Marker {
+    pub name: str
+    pub value: str
+    /// The setting it comes from, for those that must not stay empty.
+    pub setting: str
+}
+
+priv fn marker(name: str, value: str, setting: str) -> Marker {
+    Marker { name: name.clone(), value: value.clone(), setting: setting.clone() }
+}
+
+/// Everything a template can ask for. A text is escaped here; a part of the page already is.
+pub fn markers(page: Page, pressed: Pressed, site: Settings, pages: Vec<Page>, shelf: Shelf, mut problems: Vec<Problem>) -> Vec<Marker> {
+    [
+        marker("language", html.escape_text(page.language), "language"),
+        marker("direction", if page.rtl { "rtl" } else { "ltr" }, ""),
+        marker("title", html.escape_text(page.title), "title"),
+        marker("description", html.escape_text(description_of(page, site)), "description"),
+        marker("site_title", html.escape_text(site.title), "title"),
+        marker("tagline", html.escape_text(site.tagline), "tagline"),
+        marker("licence", html.escape_text(site.licence), "licence"),
+        marker("home", html.escape_attr(from_page(page.path, "index.html")), ""),
+        marker("root", up(page.path), "-"),
+        marker("head", head(page, site, shelf), "-"),
+        marker("logo", logo(page, site, shelf), "-"),
+        marker("menu", nav("site-nav", site.word("menu"), menu(page, site, pages)), "-"),
+        marker("links", nav("footer-nav", site.word("links"), links(page, site)), "-"),
+        marker("about", if site.tagline.is_empty() { "" } else { "<p>${html.escape_text(site.tagline)}</p>\n" }, "-"),
+        marker("footer", footer(page, site, shelf, mut problems), "-"),
+        marker("kind", if pressed.has_hero { "landing" } else { "text" }, ""),
+        marker("content", pressed.html, "-"),
+        marker("scripts", scripts(page, site), "-"),
+        marker("word_skip", html.escape_text(site.word("skip")), ""),
+    ]
+}
+
+/// Puts the markers into the template, once: what stands in a value is never looked at again.
+pub fn fill(template: str, file: str, markers: Vec<Marker>, mut problems: Vec<Problem>) -> str {
+    let out = std.bytes.Bytes.with_capacity(template.len() * 4)
+    let at: u64 = 0
+    let has_content = false
+    while true {
+        let open = template.find_from("{{", at) ?? template.len()
+        out.push_str(template[at..open])
+        if open == template.len() { break }
+        let line = line_at(line_starts(template[0..open]), open) + 1
+        let close = template.find_from("}}", open) ?? template.len()
+        if close == template.len() {
+            report(mut problems, file, line, "a {{ without its }}", "Write markers like this: {{title}}")
+            break
+        }
+        let name = template[open + 2..close].trim()
+        if name == "content" { has_content = true }
+        let found = false
+        for m in markers {
+            if m.name != name { continue }
+            found = true
+            if m.value.is_empty() && m.setting != "-" {
+                report(mut problems, file, line, "nothing fills {{$name}}", "Set `${m.setting}` in site.toml, or take the marker out of the template.")
+            }
+            out.push_str(m.value)
+        }
+        if !found {
+            let names: Vec<str> = [m.name.clone() for m in markers]
+            report(mut problems, file, line, "there is no marker {{$name}}", "These exist: ${std.text.join(names, ", ")}.")
+        }
+        at = close + 2
+    }
+    if !has_content { report(mut problems, file, 0, "the template has no {{content}}", "Put it where the text of the page goes.") }
+    out.into_str_lossy()
+}
+
+pub fn description_of(page: Page, site: Settings) -> str {
+    if page.description.is_empty() { site.description.clone() } else { page.description.clone() }
+}
+
+/// What a browser tab and a search result show.
+pub fn full_title(page: Page, site: Settings) -> str {
+    if page.title.contains(site.title) { page.title.clone() } else { "${page.title} — ${site.title}" }
+}
+
+priv fn meta(mut out: std.bytes.Bytes, kind: str, name: str, value: str) {
+    if !value.is_empty() { out.push_str("<meta $kind=\"$name\" content=\"${html.escape_attr(value)}\">\n") }
+}
+
+priv fn link(mut out: std.bytes.Bytes, rel: str, to: str, more: str) {
+    out.push_str("<link rel=\"$rel\" href=\"${href(to)}\"$more>\n")
+}
+
+priv fn head(page: Page, site: Settings, shelf: Shelf) -> str {
+    let o = std.bytes.Bytes.new()
+    let title = full_title(page, site)
+    let description = description_of(page, site)
+    let address = address_of(site.address, page.path)
+    let root = up(page.path)
+    o.push_str("<title>${html.escape_text(title)}</title>\n")
+    meta(mut o, "name", "description", description)
+    meta(mut o, "name", "theme-color", site.colour("dark"))
+    link(mut o, "canonical", address, "")
+    link(mut o, "alternate", "$root${page.twin}", " type=\"text/markdown\"")
+    meta(mut o, "property", "og:type", "website")
+    meta(mut o, "property", "og:site_name", site.title)
+    meta(mut o, "property", "og:title", title)
+    meta(mut o, "property", "og:description", description)
+    meta(mut o, "property", "og:url", address)
+    meta(mut o, "property", "og:locale", locale(page.language))
+    if !site.picture.is_empty() {
+        let picture = address_of(site.address, site.picture)
+        meta(mut o, "property", "og:image", picture)
+        if shelf.sizes.get_view(site.picture) is .Some(size) {
+            meta(mut o, "property", "og:image:width", "${size.0}")
+            meta(mut o, "property", "og:image:height", "${size.1}")
+        }
+        meta(mut o, "property", "og:image:alt", site.picture_alt)
+        meta(mut o, "name", "twitter:image", picture)
+    }
+    meta(mut o, "name", "twitter:card", if site.picture.is_empty() { "summary" } else { "summary_large_image" })
+    meta(mut o, "name", "twitter:title", title)
+    meta(mut o, "name", "twitter:description", description)
+    if !site.icon.is_empty() { link(mut o, "icon", "$root${site.icon}", "") }
+    link(mut o, "stylesheet", "${root}style.css", "")
+    for s in site.styles { link(mut o, "stylesheet", "$root$s", "") }
+    for s in page.styles { link(mut o, "stylesheet", "$root$s", "") }
+    o.push_str("<script type=\"application/ld+json\">${schema(page, site, title, description, address)}</script>")
+    o.into_str_lossy()
+}
+
+/// Open Graph wants `en_GB` and nothing for a language without a country.
+priv fn locale(language: str) -> str {
+    if language.len() == 5 && language.byte(2) == '-' { language.replace("-", "_") } else { "" }
+}
+
+/// schema.org data. What `[schema]` on top of the page says comes first.
+priv fn schema(page: Page, site: Settings, title: str, description: str, address: str) -> str {
+    let all: Vec<toml.Entry> = []
+    let facts: [(str, str); 7] = [
+        ("@context", "https://schema.org"),
+        ("@type", if page.path == "index.html" { "WebSite" } else { "WebPage" }),
+        ("name", if page.path == "index.html" { site.title.clone() } else { title.clone() }),
+        ("description", description.clone()),
+        ("url", address.clone()),
+        ("inLanguage", page.language.clone()),
+        ("license", site.licence_link.clone()),
+    ]
+    for f in facts {
+        let own = f.1.is_empty()
+        for e in page.schema { if e.key == f.0 { own = true } }
+        if !own { all.push(toml.Entry { key: f.0.clone(), value: .Str(f.1.clone()) }) }
+    }
+    for e in page.schema { all.push(e.clone()) }
+    // A `</script>` in a text would end the element.
+    toml.encode_json(.Table(all), false).replace("<", "\\u003c")
+}
+
+priv fn logo(page: Page, site: Settings, shelf: Shelf) -> str {
+    let path = if site.logo.is_empty() { site.icon.clone() } else { site.logo.clone() }
+    if path.is_empty() { return "" }
+    // As wide as its own shape, at the height of the line.
+    let width = match shelf.sizes.get_view(path) { .Some(s) => s.0.to_u64() * 26 / std.num.max(s.1.to_u64(), 1), .None => 26 }
+    "<img src=\"${href("${up(page.path)}$path")}\" width=\"$width\" height=\"26\" alt=\"\">"
+}
+
+priv fn anchor(page: Page, to: str, text: str) -> str {
+    let class = if is_elsewhere(to) { " class=\"out\"" } else if to == page.path { " aria-current=\"page\"" } else { "" }
+    "<a href=\"${href(from_page(page.path, to))}\"$class>${html.escape_text(text)}</a>"
+}
+
+/// A named group of links, or nothing if there are none.
+priv fn nav(class: str, name: str, links: Vec<str>) -> str {
+    if links.is_empty() { return "" }
+    "<nav class=\"$class\" aria-label=\"${html.escape_attr(name)}\">\n${std.text.join(links, "\n")}\n</nav>\n"
+}
+
+/// The links of `[[menu]]`, or every page that has a name for the menu.
+priv fn menu(page: Page, site: Settings, pages: Vec<Page>) -> Vec<str> {
+    let out: Vec<str> = []
+    for l in site.menu { out.push(anchor(page, l.to, l.text)) }
+    if out.is_empty() && pages.len() > 1 {
+        for p in pages { if !p.menu.is_empty() { out.push(anchor(page, p.path, p.menu)) } }
+    }
+    out
+}
+
+priv fn links(page: Page, site: Settings) -> Vec<str> {
+    let out: Vec<str> = []
+    for l in site.links { out.push(anchor(page, l.to, l.text)) }
+    out
+}
+
+/// The licence and the last words of the site.
+priv fn footer(page: Page, site: Settings, shelf: Shelf, mut problems: Vec<Problem>) -> str {
+    let out = ""
+    if !site.licence.is_empty() {
+        let name = html.escape_text(site.licence)
+        let shown = if site.licence_link.is_empty() { name } else {
+            "<a rel=\"license\" href=\"${href(from_page(page.path, site.licence_link))}\">$name</a>"
+        }
+        out.push("${html.escape_text(site.word("licence"))} $shown. ")
+    }
+    if !site.footer.is_empty() {
+        let line = find_line(site.text, 1, "footer")
+        let spot = Spot { file: "site.toml", text: site.text.clone(), line, page: page.path.clone(), from_root: true, raw_html: site.raw_html }
+        out.push(str_of(press_text(site.footer, spot, shelf, mut problems).html))
+    }
+    if out.is_empty() { "" } else { "<p class=\"footer-fine\">${out.trim()}</p>\n" }
+}
+
+priv fn scripts(page: Page, site: Settings) -> str {
+    let root = up(page.path)
+    let out = "<script src=\"${root}bloodpress.js\" defer></script>"
+    for s in site.scripts { out.push("\n<script src=\"${href("$root$s")}\" defer></script>") }
+    for s in page.scripts { out.push("\n<script src=\"${href("$root$s")}\" defer></script>") }
+    out
+}
+
+/// A colour of the site, or the one of the theme.
+pub fn Settings.colour(s: Settings, name: str) -> str {
+    for c in s.colours { if c.0 == name { return c.1.clone() } }
+    match name { "accent" => "#7a1f2b", "bright" => "#d63a52", "dark" => "#1a0609", _ => "#fbf6f2" }
+}
+
+/// The style sheet with the colours of the site, which are the only thing in it that changes.
+pub fn style_with_colours(style: str, site: Settings) -> str {
+    if site.colours.is_empty() { return style.clone() }
+    let out = "$style\n/* The colours of this site */\n:root {\n"
+    for c in site.colours { out.push("  --${c.0}: ${c.1};\n") }
+    out.push("}\n")
+    out
+}

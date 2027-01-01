@@ -1,0 +1,35 @@
+/// The only script of the theme: it copies a command when its button is pressed.
+namespace bloodpress
+
+pub const THEME_SCRIPT: str = r##"// The copy buttons. Without this script they stay hidden.
+(function () {
+  "use strict";
+
+  // For pages opened from a file, where the browser has no clipboard for scripts.
+  function copyOldWay(text) {
+    var area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    var done = document.execCommand("copy");
+    area.remove();
+    return done ? Promise.resolve() : Promise.reject();
+  }
+
+  document.querySelectorAll("button.copy").forEach(function (button) {
+    var label = button.textContent;
+    button.hidden = false;
+    button.addEventListener("click", function () {
+      var text = button.parentElement.querySelector("code").textContent;
+      var copied = navigator.clipboard ? navigator.clipboard.writeText(text).catch(function () { return copyOldWay(text); }) : copyOldWay(text);
+      copied.then(function () {
+        button.textContent = button.dataset.done;
+        setTimeout(function () { button.textContent = label; }, 1600);
+      }, function () { /* The browser refused; the text can still be selected. */ });
+    });
+  });
+})();
+"##

@@ -1,0 +1,70 @@
+/// Addresses inside a site. Content never names a file on disk: an address is folded here and then
+/// looked up among the files that were found in the site folder.
+namespace bloodpress
+
+/// Folds `to`, as written on a page in the folder `dir`, to a path from the root of the site.
+/// `.None` when it leaves the site or isn't valid.
+pub fn fold_path(dir: str, to: str) -> Option<str> {
+    let plain = ""
+    try { std.url.decode_segment(to, mut plain)? } catch { std.Malformed { .. } => return .None }
+    let parts: Vec<str> = []
+    for part in "$dir/$plain".split("/") {
+        if part == ".." {
+            if parts.is_empty() { return .None }
+            parts.truncate(parts.len() - 1)
+        } else if !part.is_empty() && part != "." {
+            parts.push(part.clone())
+        }
+    }
+    let folded = std.text.join(parts, "/")
+    if (plain.is_empty() || plain.ends_with("/")) && !folded.is_empty() { folded.push("/") }
+    .Some(folded)
+}
+
+/// The folder a page is in: `guide` for `guide/start.html`, nothing for `index.html`.
+pub fn folder_of(path: str) -> str {
+    (try std.path.parent(path)).ok() ?? ""
+}
+
+/// Whether `to` names a place elsewhere: `https://…`, `mailto:…`, `//host/…`.
+pub fn is_elsewhere(to: str) -> bool {
+    if to.starts_with("//") { return true }
+    for b in std.bytes.of_str(to) {
+        if b == ':' { return true }
+        if b == '/' || b == '?' || b == '#' { return false }
+    }
+    false
+}
+
+/// An address written from the root of the site, as it has to be written on the page `page`.
+pub fn from_page(page: str, to: str) -> str {
+    if is_elsewhere(to) { return to.clone() }
+    let full = if to.starts_with("#") { "index.html$to" } else { to.clone() }
+    if full.starts_with("$page#") { return full[page.len()..].clone() }
+    "${up(page)}$full"
+}
+
+/// `../` once for every folder that `page` is in.
+pub fn up(page: str) -> str {
+    let out = ""
+    for b in std.bytes.of_str(page) { if b == '/' { out.push("../") } }
+    out
+}
+
+/// The address of a page or file on the web. `index.html` is its folder.
+pub fn address_of(base: str, path: str) -> str {
+    let short = if path == "index.html" || path.ends_with("/index.html") { path[0..path.len() - 10].clone() } else { path.clone() }
+    "$base${html.escape_url(short)}"
+}
+
+/// An address, ready to stand in an attribute.
+pub fn href(to: str) -> str { html.escape_attr(html.escape_url(to)) }
+
+/// A name that may become a file of the site.
+pub fn is_plain_name(name: str) -> bool {
+    for c in name.chars() {
+        let u: u32 = c
+        if u < 32 || u == 127 || u == 92 { return false }
+    }
+    !name.is_empty()
+}

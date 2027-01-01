@@ -1,0 +1,214 @@
+/// A page as it is written: settings between two lines of `+++`, and below them Markdown with `:::` blocks.
+namespace bloodpress
+
+/// What a `:::` block is for.
+@derive(Copy, Eq)
+pub enum Room { Hero, Cards, Columns, Small }
+
+/// A `:::` line. `.None` closes the block that is open. `line` counts from 0 in the body.
+@derive(Copy)
+pub struct Mark {
+    pub line: u64
+    pub room: Option<Room>
+}
+
+pub struct Page {
+    /// `pages/guide/start.md`, as problems name it.
+    pub file: str
+    /// `guide/start.html`, and `guide/start.md` for its Markdown twin.
+    pub path: str
+    pub twin: str
+    pub title: str
+    pub description: str
+    pub language: str
+    pub rtl: bool
+    pub order: i64
+    /// The name in the navigation. An empty one leaves the page out.
+    pub menu: str
+    pub updated: str
+    pub styles: Vec<str>
+    pub scripts: Vec<str>
+    /// The sections that `llms.txt` repeats, by their ids.
+    pub llms: Vec<str>
+    pub schema: Vec<toml.Entry>
+    pub text: str
+    /// The Markdown without settings. Every `:::` line is a `***` here, so the lines still count the same.
+    pub body: str
+    /// The line of the file at which the body starts.
+    pub first: u64
+    pub marks: Vec<Mark>
+    /// The ids written as `{#id}`, by the line of their heading.
+    pub ids: Vec<(u64, str)>
+}
+
+const PAGE_KEYS: [str; 11] = [
+    "title", "description", "language", "direction", "order", "menu", "updated", "styles", "scripts", "llms", "schema",
+]
+
+const START: str = "+++"
+
+/// `name` is the path below `pages/`.
+pub fn read_page(name: str, text: str, site: Settings, mut problems: Vec<Problem>) -> Page {
+    let file = "pages/$name"
+    let stem = name[0..name.len() - 3].clone()
+    let top = ""
+    let body_first: u64 = 1
+    let closed = false
+    if text == START || text.starts_with("+++\n") {
+        let n: u64 = 0
+        for line in text.split("\n") {
+            n += 1
+            if n == 1 { continue }
+            if line.trim_end() == START { closed = true; body_first = n + 1; break }
+            top.push(line)
+            top.push("\n")
+        }
+        if !closed {
+            report(mut problems, file, 1, "the settings of the page have no end", "Put a second line of +++ below them.")
+            top = ""
+        }
+    }
+    let t = read_table(file, top, 2, mut problems)
+    t.only(PAGE_KEYS, mut problems)
+    let title = t.str("title", mut problems)
+    if title.trim().is_empty() {
+        report(mut problems, file, 1, "the page has no title", "Start the file with three lines: +++ and title = \"…\" and +++")
+    }
+    let language = t.str("language", mut problems)
+    let own_language = !language.is_empty() || t.has("direction")
+    if language.is_empty() { language = site.language.clone() }
+    let page = Page {
+        file,
+        path: "$stem.html",
+        twin: "$stem.md",
+        menu: if t.has("menu") { t.str("menu", mut problems) } else { title.clone() },
+        title,
+        description: t.str("description", mut problems),
+        rtl: if own_language { is_rtl(t, language, mut problems) } else { site.rtl },
+        language,
+        order: t.number("order", mut problems),
+        updated: t.day("updated", mut problems),
+        styles: t.strs("styles", mut problems),
+        scripts: t.strs("scripts", mut problems),
+        llms: t.strs("llms", mut problems),
+        schema: t.inner("schema", mut problems).entries.clone(),
+        text: text.clone(),
+        body: "",
+        first: body_first,
+        marks: [],
+        ids: [],
+    }
+    page.scan(mut problems)
+    page
+}
+
+/// Goes through the lines once, outside of code: `:::` lines become marks, `{#id}` is taken off headings.
+priv fn Page.scan(mut p: Page, mut problems: Vec<Problem>) {
+    let out = std.bytes.Bytes.with_capacity(p.text.len())
+    let fence = ""
+    let open: Option<u64> = .None
+    let n: u64 = 0
+    for line in p.text.split("\n") {
+        n += 1
+        if n < p.first { continue }
+        let at = n - p.first
+        let run = fence_run(line)
+        if !fence.is_empty() {
+            if run.starts_with(fence) && line.trim() == run { fence = "" }
+            out.push_str(line)
+        } else if !run.is_empty() {
+            fence = run
+            out.push_str(line)
+        } else if line.starts_with(":::") {
+            let name = line[3..].trim()
+            if name.is_empty() {
+                if open is .None { report(mut problems, p.file, n, "`:::` closes a block, but none is open", "Remove the line, or open a block above with ::: and its name.") }
+                open = .None
+                p.marks.push(Mark { line: at, room: .None })
+            } else {
+                let room = room_of(name)
+                if room is .None { report(mut problems, p.file, n, "there is no block `$name`", "These exist: hero, cards, columns, small.") }
+                if open is .Some(line) { report(mut problems, p.file, n, "a `:::` block inside another one", "Close the block of line $line first, with a line of just :::") }
+                open = .Some(n)
+                p.marks.push(Mark { line: at, room: .Some(room ?? Room.Small) })
+            }
+            out.push_str("***")
+        } else {
+            let id = heading_id(line)
+            if id is .Some(at_id) {
+                let text = line.trim_end()
+                let name = text[at_id + 2..text.len() - 1].clone()
+                if !good_id(name) { report(mut problems, p.file, n, "`$name` can't be an id", "Use letters, digits and - only, such as {#first-steps}.") }
+                p.ids.push((at, name))
+                out.push_str(text[0..at_id].trim_end())
+            } else {
+                out.push_str(line)
+            }
+        }
+        out.push_byte('\n')
+    }
+    if open is .Some(line) { report(mut problems, p.file, line, "the `:::` block is never closed", "Put a line of just ::: below it.") }
+    p.body = out.into_str_lossy()
+}
+
+priv fn room_of(name: str) -> Option<Room> {
+    match name {
+        "hero" => .Some(.Hero),
+        "cards" => .Some(.Cards),
+        "columns" => .Some(.Columns),
+        "small" => .Some(.Small),
+        _ => .None,
+    }
+}
+
+/// The backticks or tildes that open or close a block of code on this line, or nothing.
+priv fn fence_run(line: str) -> str {
+    let i: u64 = 0
+    while i < line.len() && line.byte(i) == ' ' { i += 1 }
+    if i > 3 || i >= line.len() { return "" }
+    let c = line.byte(i)
+    if c != '`' && c != '~' { return "" }
+    let end = i
+    while end < line.len() && line.byte(end) == c { end += 1 }
+    if end - i < 3 || (c == '`' && line[end..].contains("`")) { return "" }
+    line[i..end].clone()
+}
+
+/// Where `{#id}` starts at the end of a heading.
+priv fn heading_id(line: str) -> Option<u64> {
+    let text = line.trim_end()
+    if !text.starts_with("#") || !text.ends_with("}") { return .None }
+    let at: Option<u64> = .None
+    let i: u64 = 0
+    while i + 1 < text.len() {
+        if text.byte(i) == '{' && text.byte(i + 1) == '#' { at = .Some(i) }
+        i += 1
+    }
+    at
+}
+
+priv fn good_id(id: str) -> bool {
+    for b in std.bytes.of_str(id) { if !std.text.is_ascii_alnum(b) && b != '-' && b != '_' { return false } }
+    !id.is_empty()
+}
+
+/// Which line of the body holds the byte `at`, from 0.
+pub fn line_at(starts: [u64], at: u64) -> u64 {
+    let lo: u64 = 0
+    let hi = starts.len()
+    while lo + 1 < hi {
+        let mid = (lo + hi) / 2
+        if starts[mid] <= at { lo = mid } else { hi = mid }
+    }
+    lo
+}
+
+pub fn line_starts(text: str) -> Vec<u64> {
+    let out: Vec<u64> = [0]
+    let i: u64 = 0
+    for b in std.bytes.of_str(text) {
+        i += 1
+        if b == '\n' { out.push(i) }
+    }
+    out
+}

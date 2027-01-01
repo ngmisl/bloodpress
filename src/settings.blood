@@ -1,0 +1,337 @@
+/// `site.toml` and the settings on top of a page: both are TOML and read by the same few functions.
+namespace bloodpress
+
+/// A table of settings, with the text it came from to find the line of a key.
+pub struct Table {
+    pub file: str
+    pub text: str
+    /// The line of the file at which `text` starts.
+    pub first: u64
+    pub entries: Vec<toml.Entry>
+}
+
+pub struct Link {
+    pub text: str
+    pub to: str
+}
+
+pub struct Settings {
+    /// The whole file, to find the line of something in it.
+    pub text: str
+    pub title: str
+    pub address: str
+    pub description: str
+    pub language: str
+    pub rtl: bool
+    pub tagline: str
+    pub licence: str
+    pub licence_link: str
+    pub footer: str
+    pub picture: str
+    pub picture_alt: str
+    pub icon: str
+    pub logo: str
+    pub raw_html: bool
+    pub styles: Vec<str>
+    pub scripts: Vec<str>
+    pub menu: Vec<Link>
+    pub links: Vec<Link>
+    pub colours: Vec<(str, str)>
+    pub words: Vec<(str, str)>
+}
+
+pub fn read_table(file: str, text: str, first: u64, mut problems: Vec<Problem>) -> Table {
+    let entries: Vec<toml.Entry> = try {
+        match move toml.parse(text)? {
+            .Table(entries) => entries,
+            _ => [],
+        }
+    } catch {
+        toml.Error { line, msg, .. } => {
+            report(mut problems, file, first + line - 1, msg, "The settings are TOML: name = \"text\", one on each line.")
+            []
+        }
+    }
+    Table { file: file.clone(), text: text.clone(), first, entries }
+}
+
+/// The line that sets `key`, or opens the table of that name.
+pub fn Table.line(t: Table, key: str) -> u64 {
+    let n = t.first
+    for raw in t.text.split("\n") {
+        let line = raw.trim()
+        if line == "[$key]" || line == "[[$key]]" { return n }
+        if line.starts_with(key) && line[key.len()..].trim().starts_with("=") { return n }
+        n += 1
+    }
+    t.first
+}
+
+priv fn Table.wrong(t: Table, key: str, want: str, mut problems: Vec<Problem>) {
+    report(mut problems, t.file, t.line(key), "`$key` is not $want", "Write it like this: $key = ${example_of(want)}")
+}
+
+priv fn example_of(want: str) -> str {
+    match want {
+        "a number" => "10",
+        "true or false" => "true",
+        "a list of texts" => "[\"one\", \"two\"]",
+        "a date" => "2027-01-31",
+        _ => "\"text\"",
+    }
+}
+
+pub fn Table.has(t: Table, key: str) -> bool {
+    for e in t.entries { if e.key == key { return true } }
+    false
+}
+
+pub fn Table.str(t: Table, key: str, mut problems: Vec<Problem>) -> str {
+    for e in t.entries {
+        if e.key == key {
+            if e.value is .Str(v) { return v.clone() }
+            t.wrong(key, "a text in quotes", mut problems)
+        }
+    }
+    ""
+}
+
+pub fn Table.flag(t: Table, key: str, mut problems: Vec<Problem>) -> bool {
+    for e in t.entries {
+        if e.key == key {
+            if e.value is .Bool(v) { return v }
+            t.wrong(key, "true or false", mut problems)
+        }
+    }
+    false
+}
+
+pub fn Table.number(t: Table, key: str, mut problems: Vec<Problem>) -> i64 {
+    for e in t.entries {
+        if e.key == key {
+            if e.value is .Int(v) { return v }
+            t.wrong(key, "a number", mut problems)
+        }
+    }
+    0
+}
+
+/// A day, as `2027-01-31`.
+pub fn Table.day(t: Table, key: str, mut problems: Vec<Problem>) -> str {
+    for e in t.entries {
+        if e.key == key {
+            if e.value is .DateTime { raw, kind } && kind == toml.DateKind.LocalDate { return raw.clone() }
+            t.wrong(key, "a date", mut problems)
+        }
+    }
+    ""
+}
+
+pub fn Table.strs(t: Table, key: str, mut problems: Vec<Problem>) -> Vec<str> {
+    let out: Vec<str> = []
+    for e in t.entries {
+        if e.key != key { continue }
+        let good = false
+        if e.value is .Array(items) {
+            good = true
+            for item in items { if item is .Str(v) { out.push(v.clone()) } else { good = false } }
+        }
+        if !good { t.wrong(key, "a list of texts", mut problems) }
+    }
+    out
+}
+
+/// The table `key` inside this one.
+pub fn Table.inner(t: Table, key: str, mut problems: Vec<Problem>) -> Table {
+    let entries: Vec<toml.Entry> = []
+    for e in t.entries {
+        if e.key != key { continue }
+        if e.value is .Table(inner) {
+            entries = inner.clone()
+        } else {
+            report(mut problems, t.file, t.line(key), "`$key` is not a table", "Write [$key] on a line of its own, and its settings below.")
+        }
+    }
+    Table { file: t.file.clone(), text: t.text.clone(), first: t.first, entries }
+}
+
+/// `[[key]]`, each with a `text` and a `link`.
+pub fn Table.links(t: Table, key: str, mut problems: Vec<Problem>) -> Vec<Link> {
+    let out: Vec<Link> = []
+    let todo = "Write [[$key]] on a line of its own, and below it: text = \"Name\" and link = \"page.html\""
+    for e in t.entries {
+        if e.key != key { continue }
+        let .Array(items) = e.value else {
+            report(mut problems, t.file, t.line(key), "`$key` is not a list of links", todo)
+            continue
+        }
+        for item in items {
+            let text = item.get_str("text") ?? ""
+            let to = item.get_str("link") ?? ""
+            if text.is_empty() || to.is_empty() {
+                report(mut problems, t.file, t.line(key), "one of the links in `$key` has no `text` or no `link`", todo)
+            } else {
+                out.push(Link { text, to })
+            }
+        }
+    }
+    out
+}
+
+/// Names the settings that nobody reads: most of them are typing mistakes.
+pub fn Table.only(t: Table, known: [str], mut problems: Vec<Problem>) {
+    for e in t.entries {
+        let found = false
+        for k in known { if k == e.key { found = true } }
+        if !found {
+            let list = std.text.join(known.to_vec(), ", ")
+            report(mut problems, t.file, t.line(e.key), "there is no setting `${e.key}`", "These exist here: $list.")
+        }
+    }
+}
+
+const SITE_KEYS: [str; 20] = [
+    "title", "address", "description", "language", "direction", "tagline", "licence", "licence_link", "footer", "picture",
+    "picture_alt", "icon", "logo", "raw_html", "styles", "scripts", "menu", "links", "colours", "words",
+]
+
+pub const COLOURS: [str; 4] = ["accent", "bright", "dark", "paper"]
+
+/// The words that the theme itself puts on a page. `[words]` replaces them.
+pub const WORDS: [(str, str); 7] = [
+    ("skip", "Skip to content"), ("menu", "Menu"), ("links", "More"), ("copy", "Copy"), ("copied", "Copied"),
+    ("licence", "Licence"), ("pages", "Pages"),
+]
+
+pub fn Settings.word(s: Settings, name: str) -> str {
+    for w in s.words { if w.0 == name { return w.1.clone() } }
+    for w in WORDS { if w.0 == name { return w.1.clone() } }
+    ""
+}
+
+pub fn read_settings(file: str, text: str, mut problems: Vec<Problem>) -> Settings {
+    let t = read_table(file, text, 1, mut problems)
+    t.only(SITE_KEYS, mut problems)
+    for key in ["title", "address", "description", "language"] {
+        if t.str(key, mut problems).trim().is_empty() {
+            report(mut problems, file, 1, "`$key` is missing", "Add a line: $key = \"${example_site(key)}\"")
+        }
+    }
+    let address = t.str("address", mut problems)
+    if !address.is_empty() && !good_address(address) {
+        report(mut problems, file, t.line("address"), "`address` is not a full web address", "Write it with https:// and without ? or #, such as https://example.com/")
+    }
+    if !address.ends_with("/") { address.push("/") }
+    let language = t.str("language", mut problems)
+    if !good_language(language) {
+        report(mut problems, file, t.line("language"), "`language` is not a language code", "Write a code such as en, de, ar or pt-BR.")
+    }
+    let picture = t.str("picture", mut problems)
+    let picture_alt = t.str("picture_alt", mut problems)
+    if !picture.is_empty() && picture_alt.trim().is_empty() {
+        report(mut problems, file, t.line("picture"), "`picture` has no alt text", "Add a line that says what the picture shows: picture_alt = \"…\"")
+    }
+    let licence = t.str("licence", mut problems)
+    let licence_link = t.str("licence_link", mut problems)
+    if licence.is_empty() && !licence_link.is_empty() {
+        report(mut problems, file, t.line("licence_link"), "`licence_link` stands without `licence`", "Add a line with its name: licence = \"…\"")
+    }
+    Settings {
+        text: text.clone(),
+        title: t.str("title", mut problems),
+        address,
+        description: t.str("description", mut problems),
+        rtl: is_rtl(t, language, mut problems),
+        language,
+        tagline: t.str("tagline", mut problems),
+        licence,
+        licence_link,
+        footer: t.str("footer", mut problems),
+        picture,
+        picture_alt,
+        icon: t.str("icon", mut problems),
+        logo: t.str("logo", mut problems),
+        raw_html: t.flag("raw_html", mut problems),
+        styles: t.strs("styles", mut problems),
+        scripts: t.strs("scripts", mut problems),
+        menu: t.links("menu", mut problems),
+        links: t.links("links", mut problems),
+        colours: read_colours(t.inner("colours", mut problems), mut problems),
+        words: read_words(t.inner("words", mut problems), mut problems),
+    }
+}
+
+priv fn example_site(key: str) -> str {
+    match key {
+        "title" => "My site",
+        "address" => "https://example.com/",
+        "description" => "One or two sentences about the site.",
+        _ => "en",
+    }
+}
+
+priv fn read_colours(t: Table, mut problems: Vec<Problem>) -> Vec<(str, str)> {
+    t.only(COLOURS, mut problems)
+    let out: Vec<(str, str)> = []
+    for name in COLOURS {
+        if !t.has(name) { continue }
+        let v = t.str(name, mut problems)
+        if is_colour(v) {
+            out.push((name.clone(), v))
+        } else {
+            report(mut problems, t.file, t.line(name), "`$name` is not a colour", "Write # and six digits, such as #7a1f2b.")
+        }
+    }
+    out
+}
+
+priv fn read_words(t: Table, mut problems: Vec<Problem>) -> Vec<(str, str)> {
+    let names: Vec<str> = [w.0.clone() for w in WORDS]
+    t.only(names, mut problems)
+    let out: Vec<(str, str)> = []
+    for name in names { if t.has(name) { out.push((name.clone(), t.str(name, mut problems))) } }
+    out
+}
+
+pub fn is_colour(v: str) -> bool {
+    if v.len() != 7 || !v.starts_with("#") { return false }
+    for i in 1..v.len() {
+        let b = std.text.ascii_lower(v.byte(i))
+        if !(b >= '0' && b <= '9') && !(b >= 'a' && b <= 'f') { return false }
+    }
+    true
+}
+
+priv fn good_address(v: str) -> bool {
+    if !v.starts_with("https://") && !v.starts_with("http://") { return false }
+    if v.contains("?") || v.contains("#") { return false }
+    let u = (try std.url.parse(v)).ok()
+    u is .Some(_)
+}
+
+priv fn good_language(v: str) -> bool {
+    for b in std.bytes.of_str(v) { if !std.text.is_ascii_alnum(b) && b != '-' { return false } }
+    true
+}
+
+/// `direction` decides; without it, the language does.
+pub fn is_rtl(t: Table, language: str, mut problems: Vec<Problem>) -> bool {
+    match t.str("direction", mut problems) {
+        "rtl" => true,
+        "ltr" => false,
+        "" => rtl_language(language),
+        _ => {
+            report(mut problems, t.file, t.line("direction"), "`direction` is neither \"ltr\" nor \"rtl\"", "Leave it out: bloodpress knows the direction of most languages.")
+            false
+        }
+    }
+}
+
+pub fn rtl_language(language: str) -> bool {
+    let code = std.text.ascii_lower_str(language)
+    for script in ["-arab", "-hebr", "-thaa", "-syrc", "-adlm", "-nkoo"] { if code.contains(script) { return true } }
+    if code.contains("-latn") || code.contains("-cyrl") { return false }
+    let main = (try code.split("-").get(0)).ok() ?? ""
+    for l in ["ar", "arc", "ckb", "dv", "fa", "he", "iw", "ks", "nqo", "ps", "sd", "syr", "ug", "ur", "yi"] { if l == main { return true } }
+    false
+}

@@ -1,0 +1,63 @@
+/// The small site that `bloodpress new` makes. It shows the most used blocks and builds as it is.
+namespace bloodpress
+
+pub const STARTER: [(str, str); 4] = [
+    ("site.toml", STARTER_SETTINGS), ("pages/index.md", STARTER_PAGE), ("pages/about.md", STARTER_ABOUT), ("files/icon.svg", STARTER_ICON),
+]
+
+const STARTER_SETTINGS: str = r##"# The settings of the site. Everything here is TOML: name = "text".
+title = "My site"
+# Where the site will be. Needed for the links that search engines and other sites get.
+address = "https://example.com/"
+description = "One or two sentences about this site, for search engines and for llms.txt."
+language = "en"
+icon = "icon.svg"
+
+# [colours]
+# accent = "#1f4f7a"
+# bright = "#3a9bd6"
+# dark = "#06121a"
+# paper = "#f5f8fa"
+"##
+
+const STARTER_PAGE: str = r##"+++
+title = "My site"
+menu = "Home"
++++
+
+::: hero
+# My site
+
+Say here in one or two sentences what this is about.
+
+[Read more](about.html) [What is here](#here)
+:::
+
+## What is here {#here}
+
+The text of a section. It can have **bold** words, `code` and [links](about.html).
+
+::: cards
+### One thing
+What it is good for.
+
+### Another thing
+And this one.
+:::
+"##
+
+const STARTER_ABOUT: str = r##"+++
+title = "About"
+description = "A second page. This line also stands below its title."
++++
+
+Write the text of the page here. A `##` heading begins a section.
+
+## First section
+
+- one point
+- another one
+"##
+
+const STARTER_ICON: str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32"><rect width="32" height="32" rx="8" fill="#7a1f2b"/><circle cx="16" cy="16" r="7" fill="#fbf6f2"/></svg>
+"##

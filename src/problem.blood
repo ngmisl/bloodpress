@@ -1,0 +1,47 @@
+/// What is wrong with a site, where, and what to do about it.
+namespace bloodpress
+
+/// `line` is 0 when no single line is to blame.
+@derive(Eq, Show)
+pub struct Problem {
+    pub file: str
+    pub line: u64
+    pub what: str
+    pub todo: str
+}
+
+pub fn Problem.text(p: Problem) -> str {
+    let at = if p.line > 0 { ":${p.line}" } else { "" }
+    "${p.file}$at: ${p.what}\n    ${p.todo}\n"
+}
+
+pub fn report(mut problems: Vec<Problem>, file: str, line: u64, what: str, todo: str) {
+    problems.push(Problem { file: file.clone(), line, what: what.clone(), todo: todo.clone() })
+}
+
+/// By file and line, each one once.
+pub fn tidy(mut problems: Vec<Problem>) {
+    problems.sort_by { a, b =>
+        let by_file = a.file.cmp(b.file)
+        if by_file != Ordering.Equal { by_file } else if a.line != b.line { a.line.cmp(b.line) } else { a.what.cmp(b.what) }
+    }
+    let i: u64 = 1
+    while i < problems.len() {
+        if problems[i] == problems[i - 1] {
+            let _ = try problems.remove(i)
+        } else {
+            i += 1
+        }
+    }
+}
+
+/// The first line from `from` on that holds `needle`, counted from 1, or 0.
+pub fn find_line(text: str, from: u64, needle: str) -> u64 {
+    if needle.is_empty() { return 0 }
+    let n: u64 = 0
+    for line in text.split("\n") {
+        n += 1
+        if n >= from && line.contains(needle) { return n }
+    }
+    0
+}
