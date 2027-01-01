@@ -181,7 +181,26 @@ test "typing mistakes in the settings have a line" {
     // No alt text, and no file.
     assert of("${SITE}picture = \"p.png\"\n") == "2 problems"
     assert of(SITE.replace("https://example.org/x/", "example.org")) == "site.toml:2 `address` is not a full web address"
-    assert of("${SITE}a = \n").starts_with("site.toml:5 ") || of("${SITE}a = \n").contains("problems")
+}
+
+test "a mistake in the TOML is one problem, not five" {
+    assert of("title = T\naddress = \"https://example.org/\"\n").starts_with("site.toml:1 ")
+    assert of("${SITE}a = \n").starts_with("site.toml:5 ")
+    assert the_problem(source(SITE, [("index.md", "+++\nmenu = \"x\"\ntitle = P\n+++\n")], [])).starts_with("pages/index.md:3 ")
+}
+
+test "a missing setting is one problem" {
+    for key in ["title", "address", "description", "language"] {
+        let rest = ""
+        for line in SITE.split("\n") { if !line.starts_with(key) { rest.push("$line\n") } }
+        assert of(rest) == "site.toml:1 `$key` is missing"
+    }
+}
+
+test "the title of the browser tab" {
+    let src = source(SITE.replace("T & Co", "Go"), [("index.md", "+++\ntitle = \"All about Go\"\n+++\n"), ("b.md", "+++\ntitle = \"Going home\"\n+++\n")], [])
+    assert output(src, "index.html").contains("<title>All about Go</title>")
+    assert output(src, "b.html").contains("<title>Going home — Go</title>")
 }
 
 test "colours that can't be read together" {
@@ -213,6 +232,7 @@ test "one Arabic page, paragraph, item and cell on an English site" {
     assert html.contains("<li>one</li>\n<li dir=\"rtl\">واحد</li>")
     assert html.contains("<th scope=\"col\" dir=\"rtl\">ب</th>") && html.contains("<td dir=\"rtl\">شيء</td><td>b</td>")
     assert output(src, "ar.html").contains("<html lang=\"ar\" dir=\"rtl\">")
+    assert page_of("# عنوان\n").contains("<h1 class=\"title\" dir=\"rtl\">عنوان</h1>")
 }
 
 test "other scripts, accents and emoji" {
@@ -299,6 +319,7 @@ test "a menu link to a section, from everywhere" {
 test "names that bloodpress needs itself" {
     let taken = problems_of(source(SITE, [("index.md", "+++\ntitle = \"P\"\n+++\n")], ["style.css"]))
     assert taken.len() == 1 && taken[0].file == "files/style.css"
+    assert the_problem(source(SITE, [("index.md", "+++\ntitle = \"P\"\n+++\n")], [LIST])) == "files/.bloodpress:0 bloodpress makes a file of this name itself"
     let robots = source(SITE, [("index.md", "+++\ntitle = \"P\"\n+++\n")], ["robots.txt"])
     assert output(robots, "robots.txt") == "MISSING"
     assert problems_of(source(SITE, [("a.md", "+++\ntitle = \"P\"\n+++\n")], []))[0].what == "the site has no first page"

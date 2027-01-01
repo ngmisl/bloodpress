@@ -32,6 +32,7 @@ priv struct Press {
     li_waits: bool
     heading: str
     heading_html: str
+    heading_dir: str
     /// Its first and last line in the body.
     heading_lines: Option<(u64, u64)>
     heroes: u64
@@ -47,7 +48,7 @@ priv struct Press {
 pub fn press_page(page: Page, site: Settings, shelf: Shelf, mut problems: Vec<Problem>) -> Pressed {
     let p = Press {
         out: std.bytes.Bytes.with_capacity(page.body.len() * 2), art: std.bytes.Bytes.new(), room: .None, in_section: false,
-        in_part: false, depth: 0, li_waits: false, heading: "", heading_html: "", heading_lines: .None, heroes: 0, ids: [],
+        in_part: false, depth: 0, li_waits: false, heading: "", heading_html: "", heading_dir: "", heading_lines: .None, heroes: 0, ids: [],
         sections: [], marks_seen: 0, raw: [], copies: [],
     }
     // Ids that the theme uses itself.
@@ -77,7 +78,7 @@ priv fn Press.finish(mut p: Press, page: Page) -> str {
     if p.heroes > 0 { return body }
     let title = if p.heading_html.is_empty() { html.escape_text(page.title) } else { p.heading_html.clone() }
     let lede = if page.description.is_empty() { "" } else { "<p class=\"lede\">${html.escape_text(page.description)}</p>\n" }
-    "<section class=\"hero hero-plain\">\n<div class=\"wrap hero-inner\">\n<div class=\"hero-copy\">\n<h1 class=\"title\">$title</h1>\n$lede</div>\n</div>\n</section>\n$body"
+    "<section class=\"hero hero-plain\">\n<div class=\"wrap hero-inner\">\n<div class=\"hero-copy\">\n<h1 class=\"title\"${p.heading_dir}>$title</h1>\n$lede</div>\n</div>\n</section>\n$body"
 }
 
 priv fn Press.open_section(mut p: Press) {
@@ -269,6 +270,7 @@ priv fn Press.head(mut p: Press, level: u64, l: Line, line: u64, last: u64, page
         p.heading = l.text()
         p.heading_lines = .Some((line, last))
         p.heading_html = shown.clone()
+        p.heading_dir = dir.clone()
         if p.room is .Some(.Hero) { p.out.push_str("<h1 class=\"title\"$dir>$shown</h1>\n") }
         return
     }

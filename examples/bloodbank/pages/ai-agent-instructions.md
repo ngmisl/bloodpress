@@ -1,8 +1,10 @@
 +++
-title = "For AI agents: BloodBank"
+title = "For AI agents"
 description = "How an agent should read and use this site."
 updated = 2027-01-01
 +++
+
+# For AI agents: BloodBank
 
 This site is the landing page of BloodBank, an agent for the terminal written in Blood. Facts on it come from the project README at https://github.com/ngmisl/bloodbank.
 

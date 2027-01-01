@@ -12,6 +12,11 @@ pub struct Made {
 pub fn make_site(src: Source, mut problems: Vec<Problem>) -> Made {
     let made = Made { texts: [], copies: src.files.clone(), pages: src.pages.len() }
     let site = read_settings("site.toml", src.settings, mut problems)
+    if site.title.is_empty() || site.description.is_empty() || site.language.is_empty() || site.address == "/" {
+        // Every page needs these. Going on would report the same again for each of them.
+        tidy(mut problems)
+        return made
+    }
     // A style sheet of the site's own may use its colours differently.
     if src.style is .None { check_contrast(site, mut problems) }
     let pages: Vec<Page> = []
@@ -46,9 +51,11 @@ pub fn make_site(src: Source, mut problems: Vec<Problem>) -> Made {
 
     let paths: Set<str> = []
     for f in src.files { paths.insert(f.clone()) }
-    for t in made.texts {
-        if !paths.insert(t.0.clone()) {
-            report(mut problems, "files/${t.0}", 0, "bloodpress makes a file of this name itself", "Rename yours. A template.html or style.css of your own goes beside site.toml.")
+    let own: Vec<str> = [t.0.clone() for t in made.texts]
+    own.push(LIST.clone())
+    for name in own {
+        if !paths.insert(name.clone()) {
+            report(mut problems, "files/$name", 0, "bloodpress makes a file of this name itself", "Rename yours. A template.html or style.css of your own goes beside site.toml.")
         }
     }
     // Without a first page, nearly every link would be broken.

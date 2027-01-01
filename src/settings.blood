@@ -8,6 +8,8 @@ pub struct Table {
     /// The line of the file at which `text` starts.
     pub first: u64
     pub entries: Vec<toml.Entry>
+    /// The text is not TOML. That is reported already, and nothing should be called missing.
+    pub broken: bool
 }
 
 pub struct Link {
@@ -41,6 +43,7 @@ pub struct Settings {
 }
 
 pub fn read_table(file: str, text: str, first: u64, mut problems: Vec<Problem>) -> Table {
+    let broken = false
     let entries: Vec<toml.Entry> = try {
         match move toml.parse(text)? {
             .Table(entries) => entries,
@@ -49,10 +52,11 @@ pub fn read_table(file: str, text: str, first: u64, mut problems: Vec<Problem>) 
     } catch {
         toml.Error { line, msg, .. } => {
             report(mut problems, file, first + line - 1, msg, "The settings are TOML: name = \"text\", one on each line.")
+            broken = true
             []
         }
     }
-    Table { file: file.clone(), text: text.clone(), first, entries }
+    Table { file: file.clone(), text: text.clone(), first, entries, broken }
 }
 
 /// The line that sets `key`, or opens the table of that name.
@@ -152,7 +156,7 @@ pub fn Table.inner(t: Table, key: str, mut problems: Vec<Problem>) -> Table {
             report(mut problems, t.file, t.line(key), "`$key` is not a table", "Write [$key] on a line of its own, and its settings below.")
         }
     }
-    Table { file: t.file.clone(), text: t.text.clone(), first: t.first, entries }
+    Table { file: t.file.clone(), text: t.text.clone(), first: t.first, entries, broken: t.broken }
 }
 
 /// `[[key]]`, each with a `text` and a `link`.
@@ -228,7 +232,7 @@ pub fn read_settings(file: str, text: str, mut problems: Vec<Problem>) -> Settin
     let t = read_table(file, text, 1, mut problems)
     t.only(SITE_KEYS, mut problems)
     for key in ["title", "address", "description", "language"] {
-        if t.str(key, mut problems).trim().is_empty() {
+        if !t.broken && t.str(key, mut problems).trim().is_empty() {
             report(mut problems, file, 1, "`$key` is missing", "Add a line: $key = \"${example_site(key)}\"")
         }
     }

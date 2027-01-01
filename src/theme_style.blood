@@ -525,8 +525,14 @@ th, td { padding: 0.82rem 1.05rem; text-align: start; vertical-align: middle; bo
 thead th { border-top: 0; font-size: 0.74rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #fff; background: var(--accent); }
 td { color: var(--ink-soft); }
 tbody tr:hover { background: var(--accent-tint); }
-.center { text-align: center; }
-.right { text-align: end; }
+/* In a narrow column, code breaks between words, not within them. */
+.section td > code { overflow-wrap: break-word; }
+/* A cell in another script keeps to the side of its column, unless the column says otherwise. The doubled
+   selectors below are as strong as these two, and come later. */
+html[dir="rtl"] :where(th, td)[dir="ltr"] { text-align: right; }
+html[dir="ltr"] :where(th, td)[dir="rtl"] { text-align: left; }
+table .center[class] { text-align: center; }
+table .right[class] { text-align: right; }
 td.right { white-space: nowrap; font-family: var(--mono); font-size: 0.88rem; font-variant-numeric: tabular-nums; }
 
 /* ---------- Footer ---------- */

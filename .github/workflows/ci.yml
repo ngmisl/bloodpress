@@ -1,0 +1,44 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y clang lld
+      # Always the latest release. The installer checks it against the checksums of that release.
+      - name: Install Blood
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/install.sh" https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.sh
+          sh "$RUNNER_TEMP/install.sh"
+          "$HOME/.blood/bin/blood" --version
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - run: blood pkg update && blood check && blood test && blood lint
+      - run: blood build -o build/bloodpress
+      - name: A new site
+        run: |
+          cd "$RUNNER_TEMP"
+          "$GITHUB_WORKSPACE/build/bloodpress" new x
+          "$GITHUB_WORKSPACE/build/bloodpress" build x
+          "$GITHUB_WORKSPACE/build/bloodpress" check x
+      - name: Both examples, twice, with the same bytes
+        run: |
+          for site in bloodbank bloodpress; do
+            ./build/bloodpress build "examples/$site" -o "$RUNNER_TEMP/$site-1"
+            ./build/bloodpress build "examples/$site" -o "$RUNNER_TEMP/$site-2"
+            diff -r "$RUNNER_TEMP/$site-1" "$RUNNER_TEMP/$site-2"
+          done
+      - name: The demos that BloodBank's page brings along
+        run: cd examples/bloodbank/demos && blood check && blood test && sh build.sh

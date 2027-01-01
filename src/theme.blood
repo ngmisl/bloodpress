@@ -78,9 +78,9 @@ pub fn description_of(page: Page, site: Settings) -> str {
     if page.description.is_empty() { site.description.clone() } else { page.description.clone() }
 }
 
-/// What a browser tab and a search result show.
+/// What a browser tab and a search result show: the first page its own title, the others also the name of the site.
 pub fn full_title(page: Page, site: Settings) -> str {
-    if page.title.contains(site.title) { page.title.clone() } else { "${page.title} — ${site.title}" }
+    if page.path == "index.html" { page.title.clone() } else { "${page.title} — ${site.title}" }
 }
 
 priv fn meta(mut out: std.bytes.Bytes, kind: str, name: str, value: str) {

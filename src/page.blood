@@ -71,7 +71,7 @@ pub fn read_page(name: str, text: str, site: Settings, mut problems: Vec<Problem
     let t = read_table(file, top, 2, mut problems)
     t.only(PAGE_KEYS, mut problems)
     let title = t.str("title", mut problems)
-    if title.trim().is_empty() {
+    if !t.broken && title.trim().is_empty() {
         report(mut problems, file, 1, "the page has no title", "Start the file with three lines: +++ and title = \"…\" and +++")
     }
     let language = t.str("language", mut problems)
