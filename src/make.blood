@@ -12,6 +12,8 @@ pub struct Made {
 pub fn make_site(src: Source, mut problems: Vec<Problem>) -> Made {
     let made = Made { texts: [], copies: src.files.clone(), pages: src.pages.len() }
     let site = read_settings("site.toml", src.settings, mut problems)
+    // A style sheet of the site's own may use its colours differently.
+    if src.style is .None { check_contrast(site, mut problems) }
     let pages: Vec<Page> = []
     for p in src.pages { pages.push(read_page(p.0, p.1, site, mut problems)) }
     sort_pages(mut pages)

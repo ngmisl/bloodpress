@@ -184,6 +184,13 @@ test "typing mistakes in the settings have a line" {
     assert of("${SITE}a = \n").starts_with("site.toml:5 ") || of("${SITE}a = \n").contains("problems")
 }
 
+test "colours that can't be read together" {
+    assert contrast("#000000", "#ffffff") > 20.9 && contrast("#767676", "#FFFFFF") > 4.5 && contrast("#777777", "#ffffff") < 4.5
+    assert of("${SITE}[colours]\naccent = \"#0a6b62\"\n") == "0 problems"
+    let yellow = problems_of(source("${SITE}[colours]\naccent = \"#ffe000\"\n", [("index.md", "+++\ntitle = \"P\"\n+++\n")], []))
+    assert yellow.len() == 2 && yellow[0].line == 6 && yellow[0].what.contains("hard to read: 1.")
+}
+
 test "Arabic reads from right to left" {
     let settings = SITE.replace("\"en\"", "\"ar\"")
     let body = "## مقدمة قصيرة\n\nمرحبا بكم في `bloodpress` — 2027\n\nThis is English.\n\n```\nls\n```\n\n[إلى المقدمة](#مقدمة-قصيرة)\n"

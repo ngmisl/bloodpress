@@ -1,0 +1,47 @@
+/// Whether the colours of a site can be read together, by the rule of WCAG 2: at least 4.5 to 1 for text.
+namespace bloodpress
+
+/// The theme needs these pairs: text or links on a ground.
+pub fn check_contrast(site: Settings, mut problems: Vec<Problem>) {
+    let accent = site.colour("accent")
+    let dark = site.colour("dark")
+    let paper = site.colour("paper")
+    let pairs: [(str, str, str, str); 4] = [
+        ("accent", "#ffffff", accent.clone(), "White text on `accent`"),
+        ("accent", accent.clone(), paper.clone(), "`accent` on `paper`, as links have it,"),
+        ("dark", dark.clone(), paper.clone(), "`dark` on `paper`, the text of every page,"),
+        ("bright", site.colour("bright"), dark.clone(), "`bright` on `dark`"),
+    ]
+    for p in pairs {
+        // Marks and lines need less than text.
+        let least = if p.0 == "bright" { 3.0 } else { 4.5 }
+        let ratio = contrast(p.1, p.2)
+        if ratio >= least { continue }
+        let line = find_line(site.text, find_line(site.text, 1, "[colours]"), p.0)
+        report(
+            mut problems, "site.toml", line, "${p.3} is hard to read: ${std.text.fmt_f64_fixed(ratio, 1)} to 1",
+            "Move the two colours further apart, to at least ${std.text.fmt_f64_fixed(least, 1)} to 1.",
+        )
+    }
+}
+
+/// From 1 (the same colour) to 21 (black and white). Both are `#rrggbb`.
+pub fn contrast(a: str, b: str) -> f64 {
+    let x = luminance(a)
+    let y = luminance(b)
+    if x > y { (x + 0.05) / (y + 0.05) } else { (y + 0.05) / (x + 0.05) }
+}
+
+priv fn luminance(colour: str) -> f64 {
+    0.2126 * channel(colour, 1) + 0.7152 * channel(colour, 3) + 0.0722 * channel(colour, 5)
+}
+
+priv fn channel(colour: str, at: u64) -> f64 {
+    let c = (hex_digit(colour.byte(at)) * 16 + hex_digit(colour.byte(at + 1))).to_f64() / 255.0
+    if c <= 0.04045 { c / 12.92 } else { std.f64.pow((c + 0.055) / 1.055, 2.4) }
+}
+
+priv fn hex_digit(b: u8) -> u64 {
+    let c = std.text.ascii_lower(b)
+    (if c >= 'a' { c - 'a' + 10 } else { c - '0' }).to_u64()
+}
