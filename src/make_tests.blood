@@ -208,6 +208,9 @@ test "colours that can't be read together" {
     assert of("${SITE}[colours]\naccent = \"#0a6b62\"\n") == "0 problems"
     let yellow = problems_of(source("${SITE}[colours]\naccent = \"#ffe000\"\n", [("index.md", "+++\ntitle = \"P\"\n+++\n")], []))
     assert yellow.len() == 2 && yellow[0].line == 6 && yellow[0].what.contains("hard to read: 1.")
+    // Dark enough for the text itself, at 7 to 1, but not for the small print that is mixed from it.
+    assert contrast("#505050", "#fbf6f2") > 7.0
+    assert of("${SITE}[colours]\ndark = \"#505050\"\nbright = \"#ffffff\"\n").starts_with("site.toml:6 Small print, mixed from `dark` and `paper`, is hard to read")
 }
 
 test "Arabic reads from right to left" {

@@ -9,7 +9,8 @@ pub fn check_contrast(site: Settings, mut problems: Vec<Problem>) {
     let pairs: [(str, str, str, str); 4] = [
         ("accent", "#ffffff", accent.clone(), "White text on `accent`"),
         ("accent", accent.clone(), paper.clone(), "`accent` on `paper`, as links have it,"),
-        ("dark", dark.clone(), paper.clone(), "`dark` on `paper`, the text of every page,"),
+        // The lightest text of the theme, `--ink-mute`. The others are darker.
+        ("dark", mix(dark, 0.64, paper), paper.clone(), "Small print, mixed from `dark` and `paper`,"),
         ("bright", site.colour("bright"), dark.clone(), "`bright` on `dark`"),
     ]
     for p in pairs {
@@ -25,6 +26,16 @@ pub fn check_contrast(site: Settings, mut problems: Vec<Problem>) {
     }
 }
 
+/// `share` of one colour and the rest of the other, like `color-mix` in the style sheet.
+priv fn mix(a: str, share: f64, b: str) -> str {
+    let out = "#"
+    for at in [1u64, 3, 5] {
+        let c = level(a, at) * share + level(b, at) * (1.0 - share)
+        std.text.push_hex_u64(mut out, (c + 0.5).to_u64(), 2)
+    }
+    out
+}
+
 /// From 1 (the same colour) to 21 (black and white). Both are `#rrggbb`.
 pub fn contrast(a: str, b: str) -> f64 {
     let x = luminance(a)
@@ -37,9 +48,12 @@ priv fn luminance(colour: str) -> f64 {
 }
 
 priv fn channel(colour: str, at: u64) -> f64 {
-    let c = (hex_digit(colour.byte(at)) * 16 + hex_digit(colour.byte(at + 1))).to_f64() / 255.0
+    let c = level(colour, at) / 255.0
     if c <= 0.04045 { c / 12.92 } else { std.f64.pow((c + 0.055) / 1.055, 2.4) }
 }
+
+/// Red, green or blue, from 0 to 255: the two digits at `at`.
+priv fn level(colour: str, at: u64) -> f64 { (hex_digit(colour.byte(at)) * 16 + hex_digit(colour.byte(at + 1))).to_f64() }
 
 priv fn hex_digit(b: u8) -> u64 {
     let c = std.text.ascii_lower(b)
