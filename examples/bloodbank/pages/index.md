@@ -116,7 +116,7 @@ The two boxes below run in this page. They are small illustrations, written for 
 </div>
 
 ::: small
-The page itself is a Blood program too: one generates the page, and the demos and the moving cells at the top are compiled to WebAssembly. Both are in `homepage/web/` in the repository, and the result is plain static files. No server, no tracker, no request to anyone else.
+The page is made with Blood too: [bloodpress](https://github.com/ngmisl/bloodpress) writes it from Markdown, and the demos and the moving cells at the top are compiled to WebAssembly. Its content is in `homepage/` in the repository, and the result is plain static files. No server, no tracker, no request to anyone else.
 :::
 
 ## The screen {#screen}
