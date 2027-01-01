@@ -29,7 +29,7 @@ pub fn write_site(site: str, out: str, made: Made, mut problems: Vec<Problem>) n
     // What an interrupted build left.
     std.sys.Fs.remove_tree(fresh)?
     std.sys.Fs.make_dir_all(fresh)?
-    errdefer remove_quietly(fresh)
+    errdefer { let _ = remove_quietly(fresh) }
     let list: Vec<str> = []
     let folders: Set<str> = []
     for t in made.texts {
@@ -50,8 +50,10 @@ pub fn write_site(site: str, out: str, made: Made, mut problems: Vec<Problem>) n
     std.sys.Fs.remove_tree(fresh)?
 }
 
-fn remove_quietly(path: str) needs { std.sys.Fs } {
-    let _ = try std.sys.Fs.remove_tree(path)
+/// For a build that has failed already: its own error is the one to report. What can't be removed now, the next
+/// build removes.
+fn remove_quietly(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.remove_tree(path)?; true } catch { std.sys.IoError { .. } => false }
 }
 
 fn sync_folder(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {

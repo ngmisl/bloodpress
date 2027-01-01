@@ -170,9 +170,24 @@ pub fn Table.links(t: Table, key: str, mut problems: Vec<Problem>) -> Vec<Link> 
             let to = item.get_str("link") ?? ""
             if text.is_empty() || to.is_empty() {
                 report(mut problems, t.file, t.line(key), "one of the links in `$key` has no `text` or no `link`", todo)
+            } else if !html.is_safe_url(to) {
+                report(mut problems, t.file, find_line(t.text, 1, to), "a link to `$to` is refused", LINK_TODO)
             } else {
                 out.push(Link { text, to })
             }
+        }
+    }
+    out
+}
+
+/// The files of the site that `key` names. Nothing is loaded from other servers.
+pub fn Table.own_files(t: Table, key: str, mut problems: Vec<Problem>) -> Vec<str> {
+    let out: Vec<str> = []
+    for path in t.strs(key, mut problems) {
+        if is_elsewhere(path) {
+            report(mut problems, t.file, t.line(key), "`$path` is not a file of this site", "Put it into files/ and name it from there.")
+        } else {
+            out.push(path.clone())
         }
     }
     out
@@ -231,10 +246,19 @@ pub fn read_settings(file: str, text: str, mut problems: Vec<Problem>) -> Settin
     if !picture.is_empty() && picture_alt.trim().is_empty() {
         report(mut problems, file, t.line("picture"), "`picture` has no alt text", "Add a line that says what the picture shows: picture_alt = \"…\"")
     }
+    for key in ["picture", "icon", "logo"] {
+        if is_elsewhere(t.str(key, mut problems)) {
+            report(mut problems, file, t.line(key), "`$key` is not a file of this site", "Put it into files/ and name it from there.")
+        }
+    }
     let licence = t.str("licence", mut problems)
     let licence_link = t.str("licence_link", mut problems)
     if licence.is_empty() && !licence_link.is_empty() {
         report(mut problems, file, t.line("licence_link"), "`licence_link` stands without `licence`", "Add a line with its name: licence = \"…\"")
+    }
+    if !html.is_safe_url(licence_link) {
+        report(mut problems, file, t.line("licence_link"), "a link to `$licence_link` is refused", LINK_TODO)
+        licence_link = ""
     }
     Settings {
         text: text.clone(),
@@ -252,8 +276,8 @@ pub fn read_settings(file: str, text: str, mut problems: Vec<Problem>) -> Settin
         icon: t.str("icon", mut problems),
         logo: t.str("logo", mut problems),
         raw_html: t.flag("raw_html", mut problems),
-        styles: t.strs("styles", mut problems),
-        scripts: t.strs("scripts", mut problems),
+        styles: t.own_files("styles", mut problems),
+        scripts: t.own_files("scripts", mut problems),
         menu: t.links("menu", mut problems),
         links: t.links("links", mut problems),
         colours: read_colours(t.inner("colours", mut problems), mut problems),

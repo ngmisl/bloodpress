@@ -25,14 +25,7 @@ pub fn tidy(mut problems: Vec<Problem>) {
         let by_file = a.file.cmp(b.file)
         if by_file != Ordering.Equal { by_file } else if a.line != b.line { a.line.cmp(b.line) } else { a.what.cmp(b.what) }
     }
-    let i: u64 = 1
-    while i < problems.len() {
-        if problems[i] == problems[i - 1] {
-            let _ = try problems.remove(i)
-        } else {
-            i += 1
-        }
-    }
+    problems.dedup()
 }
 
 /// The first line from `from` on that holds `needle`, counted from 1, or 0.

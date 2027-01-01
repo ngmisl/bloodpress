@@ -15,7 +15,8 @@ pub fn make_site(src: Source, mut problems: Vec<Problem>) -> Made {
     let pages: Vec<Page> = []
     for p in src.pages { pages.push(read_page(p.0, p.1, site, mut problems)) }
     sort_pages(mut pages)
-    if pages.is_empty() || pages[0].path != "index.html" {
+    let has_first = !pages.is_empty() && pages[0].path == "index.html"
+    if !has_first {
         report(mut problems, "pages/index.md", 0, "the site has no first page", "Write one: pages/index.md is the page that opens at the address of the site.")
     }
     let shelf = Shelf { files: [], sizes: src.sizes.clone() }
@@ -48,7 +49,8 @@ pub fn make_site(src: Source, mut problems: Vec<Problem>) -> Made {
             report(mut problems, "files/${t.0}", 0, "bloodpress makes a file of this name itself", "Rename yours. A template.html or style.css of your own goes beside site.toml.")
         }
     }
-    check_links(sheets, paths, site, template, mut problems)
+    // Without a first page, nearly every link would be broken.
+    if has_first { check_links(sheets, paths, site, template, mut problems) }
     tidy(mut problems)
     made
 }

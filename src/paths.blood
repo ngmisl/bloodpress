@@ -57,6 +57,8 @@ pub fn address_of(base: str, path: str) -> str {
     "$base${html.escape_url(short)}"
 }
 
+pub const LINK_TODO: str = "A link can go to a page or file of this site, or to https:, http:, mailto: or tel:."
+
 /// An address, ready to stand in an attribute.
 pub fn href(to: str) -> str { html.escape_attr(html.escape_url(to)) }
 

@@ -78,10 +78,11 @@ fn walk(folder: str, below: str, mut found: Vec<str>, mut problems: Vec<Problem>
 }
 
 priv fn refuse_kind(path: str, kind: std.sys.FileKind, mut problems: Vec<Problem>) {
-    if kind == .Symlink {
-        report(mut problems, path, 0, "this is a link to another place in the file system", "Put the file itself here. bloodpress does not follow such links.")
-    } else {
-        report(mut problems, path, 0, "this is neither a file nor a folder of the kind that belongs here", "Remove it.")
+    match kind {
+        .Symlink => report(mut problems, path, 0, "this is a link to another place in the file system", "Put the file itself here. bloodpress does not follow such links."),
+        .Dir => report(mut problems, path, 0, "this is a folder, but should be a file", "Rename it."),
+        .File => report(mut problems, path, 0, "this is a file, but should be a folder", "Rename it."),
+        .Other => report(mut problems, path, 0, "this is neither a file nor a folder", "Remove it."),
     }
 }
 

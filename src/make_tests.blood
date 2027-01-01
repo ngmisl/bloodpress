@@ -1,0 +1,319 @@
+/// What a site becomes, without a file system: content in, pages and problems out.
+namespace bloodpress
+
+const SITE: str = "title = \"T & Co\"\naddress = \"https://example.org/x/\"\ndescription = \"D\"\nlanguage = \"en\"\n"
+
+priv fn source(settings: str, pages: Vec<(str, str)>, files: Vec<str>) -> Source {
+    let src = Source { settings: settings.clone(), template: .None, style: .None, pages: pages.clone(), files: files.clone(), sizes: [] }
+    for f in files { src.sizes.insert(f.clone(), (40, 30)) }
+    src
+}
+
+/// A site with one page, and a picture at `p.png`.
+priv fn one(body: str) -> Source {
+    source(SITE, [("index.md", "+++\ntitle = \"P\"\n+++\n$body")], ["p.png"])
+}
+
+priv fn problems_of(src: Source) -> Vec<Problem> {
+    let problems: Vec<Problem> = []
+    let _ = make_site(src, mut problems)
+    problems
+}
+
+/// A file of the site, which has to be without problems.
+priv fn output(src: Source, path: str) -> str {
+    let problems: Vec<Problem> = []
+    let made = make_site(src, mut problems)
+    for p in problems { return "PROBLEM ${p.text()}" }
+    for t in made.texts { if t.0 == path { return t.1.clone() } }
+    "MISSING"
+}
+
+priv fn page_of(body: str) -> str { output(one(body), "index.html") }
+
+/// Whether the page has exactly one problem, on that line of its file, whose text has `part` in it.
+priv fn only_problem(body: str, line: u64, part: str) -> bool {
+    let all = problems_of(one(body))
+    all.len() == 1 && all[0].line == line && all[0].file == "pages/index.md" && all[0].what.contains(part) && !all[0].todo.is_empty()
+}
+
+test "text from content is escaped wherever it goes" {
+    let html = page_of("## A \\< B & \"C\"\n\n1 \\< 2 & `<b>&</b>`\n\n![a \"b\" \\<i\\>](p.png \"c & \\<d\\>\")\n\n```\n<script>&\n```\n\n| \\<x\\> |\n|---|\n| & |\n")
+    assert html.contains("<h2>A &lt; B &amp; &quot;C&quot;</h2>")
+    assert html.contains("1 &lt; 2 &amp; <code>&lt;b&gt;&amp;&lt;/b&gt;</code>")
+    assert html.contains("alt=\"a &quot;b&quot; &lt;i&gt;\"")
+    assert html.contains("<figcaption>c &amp; &lt;d&gt;</figcaption>")
+    assert html.contains("<code>&lt;script&gt;&amp;</code>")
+    assert html.contains("<th scope=\"col\">&lt;x&gt;</th>")
+    assert html.contains("<td>&amp;</td>")
+    assert html.contains("<span>T &amp; Co</span>")
+}
+
+test "text from settings is escaped, also inside of the data for search engines" {
+    let settings = "title = \"</script><b>\"\naddress = \"https://example.org/\"\ndescription = \"a\\\" onload=\\\"x\"\nlanguage = \"en\"\ntagline = \"<i>\"\n[[menu]]\ntext = \"<u>\"\nlink = \"index.html\"\n"
+    let html = output(source(settings, [("index.md", "+++\ntitle = \"<t>\"\n+++\n")], []), "index.html")
+    assert !html.contains("</script><b>") && !html.contains("<i>") && !html.contains("<u>") && !html.contains("<t>")
+    assert html.contains("content=\"a&quot; onload=&quot;x\"")
+    assert html.contains("\"name\":\"\\u003c/script>\\u003cb>\"")
+}
+
+test "raw HTML is refused, with its line" {
+    assert only_problem("\nfine\n\n<div onclick=\"x\">\n</div>\n", 7, "raw HTML: <div onclick=\"x\">")
+    assert only_problem("one\ntwo <b>three</b>\n", 5, "raw HTML: <b>") == false
+    let inline = problems_of(one("one\ntwo <b>three\n"))
+    assert inline.len() == 1 && inline[0].line == 5 && inline[0].what == "raw HTML: <b>"
+    assert only_problem("<!-- note -->\n", 4, "raw HTML")
+}
+
+test "a site can allow raw HTML, and its links are looked at all the same" {
+    let src = one("<div id=\"own\">\n<b>x</b>\n</div>\n\n[there](#own)\n")
+    src.settings.push("raw_html = true\n")
+    let html = output(src, "index.html")
+    assert html.contains("<div id=\"own\">\n<b>x</b>\n</div>")
+    assert !output(src, "index.md").contains("<div")
+    for bad in ["<a href=\"javascript:alert(1)\">x</a>", "<a href=\"gone.html\">x</a>", "<img src=\"p.png\">", "<img src=\"gone.png\" alt=\"x\">"] {
+        let src = one("\n$bad\n")
+        src.settings.push("raw_html = true\n")
+        let found = problems_of(src)
+        assert found.len() == 1 && found[0].line == 5 && found[0].file == "pages/index.md"
+    }
+}
+
+test "addresses that run code are refused" {
+    for bad in [
+        "[x](javascript:alert(1))", "[x](JaVaScRiPt:alert(1))", "[x](<java\tscript:alert(1)>)", "[x](javascript&colon;alert(1))",
+        "[x](&#106;avascript:alert(1))", "[x](data:text/html,x)", "[x](vbscript:x)", "<javascript:alert(1)>", "[x][r]\n\n[r]: javascript:alert(1)",
+    ] {
+        let found = problems_of(one("$bad\n"))
+        assert found.len() == 1 && found[0].what.contains("refused")
+    }
+    for good in ["[x](https://a.example/)", "[x](mailto:a@b.example)", "[x](tel:+971)", "[x](p.png)", "<https://a.example/?a=1&b=2>"] {
+        assert problems_of(one("$good\n")).is_empty()
+    }
+    let src = one("")
+    src.settings.push("[[menu]]\ntext = \"x\"\nlink = \"javascript:alert(1)\"\n")
+    let found = problems_of(src)
+    assert found.len() == 1 && found[0].file == "site.toml" && found[0].line == 7 && found[0].what.contains("refused")
+}
+
+test "an address can't leave the site" {
+    assert only_problem("[x](../secret.html)\n", 4, "leads out of the site")
+    assert only_problem("[x](%2e%2e/%2E%2E/etc/passwd)\n", 4, "leads out of the site")
+    assert only_problem("![x](../../p.png)\n", 4, "leads out of the site")
+    assert only_problem("[x](/etc/passwd)\n", 4, "starts at the server")
+    assert only_problem("![x](https://a.example/p.png)\n", 4, "on another server")
+    assert fold_path("a/b", "../../c") == .Some("c")
+    assert fold_path("a/b", "../../../c") is .None
+    assert fold_path("", "a/../..") is .None
+    assert fold_path("a", "./b//c/") == .Some("a/b/c/")
+    assert fold_path("a", "%zz") is .None
+}
+
+test "broken links, pictures and ids are found" {
+    assert only_problem("\n\n[x](gone.html)\n", 6, "the link to `gone.html` leads nowhere")
+    assert only_problem("![x](gone.png)\n", 4, "the picture or film `gone.png` is not there")
+    assert only_problem("![](p.png)\n", 4, "has no alt text")
+    assert only_problem("## One\n\n[x](#two)\n", 6, "there is no `#two`")
+    assert problems_of(one("## One two\n\n[x](#one-two) [y](index.md) [z](https://example.org/x/llms.txt) [t](index.html#one-two)\n")).is_empty()
+    let own = problems_of(one("[x](https://example.org/x/gone.html)\n"))
+    assert own.len() == 1 && own[0].what.contains("leads nowhere")
+    let twice = problems_of(one("## One {#a}\n\n## Two {#a}\n"))
+    assert twice.len() > 0 && twice[0].what.contains("there twice")
+}
+
+test "the same site always gives the same bytes" {
+    let src = one("::: hero\n# A\n:::\n\n## B\n\n- [x] c\n\n```sh copy\nls\n```\n")
+    let problems: Vec<Problem> = []
+    let first = make_site(src, mut problems)
+    let second = make_site(src, mut problems)
+    assert problems.is_empty()
+    assert first.texts.len() == second.texts.len() && first.texts.len() == 7
+    for i in 0..first.texts.len() { assert first.texts[i].0 == second.texts[i].0 && first.texts[i].1 == second.texts[i].1 }
+}
+
+/// The one problem of a site with this template.
+priv fn with(template: str) -> str {
+    let src = one("text\n")
+    src.template = .Some(template.clone())
+    the_problem(src)
+}
+
+/// The one problem of a site with these settings.
+priv fn of(settings: str) -> str {
+    the_problem(source(settings, [("index.md", "+++\ntitle = \"P\"\n+++\n")], []))
+}
+
+priv fn the_problem(src: Source) -> str {
+    let found = problems_of(src)
+    if found.len() == 1 { "${found[0].file}:${found[0].line} ${found[0].what}" } else { "${found.len()} problems" }
+}
+
+test "markers of a template" {
+    assert with("{{content}}\n\n{{titel}}\n") == "template.html:3 there is no marker {{titel}}"
+    assert with("{{content}}\n{{ tagline }}\n") == "template.html:2 nothing fills {{tagline}}"
+    assert with("{{content}}\n{{title\n") == "template.html:2 a {{ without its }}"
+    assert with("<p>{{title}}</p>\n") == "template.html:0 the template has no {{content}}"
+    let src = one("{{title}} and {{nothing}}\n")
+    src.template = .Some("<title>{{ title }}</title>{{content}}")
+    let html = output(src, "index.html")
+    assert html.starts_with("<title>P</title>")
+    // What a page says is text, not a marker.
+    assert html.contains("<p>{{title}} and {{nothing}}</p>")
+}
+
+test "a page without a title" {
+    for text in ["text\n", "", "+++\nmenu = \"x\"\n+++\ntext\n", "+++\ntitle = \" \"\n+++\n"] {
+        let found = problems_of(source(SITE, [("index.md", text.clone())], []))
+        assert found.len() == 1 && found[0].line == 1 && found[0].what == "the page has no title"
+    }
+    let open = problems_of(source(SITE, [("index.md", "+++\ntitle = \"x\"\ntext\n")], []))
+    assert open.len() == 2 && open[1].what.contains("have no end")
+}
+
+test "typing mistakes in the settings have a line" {
+    assert of("${SITE}lizenz = \"x\"\n") == "site.toml:5 there is no setting `lizenz`"
+    assert of("${SITE}[colours]\naccent = \"red\"\n") == "site.toml:6 `accent` is not a colour"
+    assert of("${SITE}raw_html = \"yes\"\n") == "site.toml:5 `raw_html` is not true or false"
+    assert of("${SITE}styles = \"a.css\"\n") == "site.toml:5 `styles` is not a list of texts"
+    assert of("${SITE}scripts = [\"gone.js\"]\n") == "site.toml:5 the file `gone.js` is not there"
+    assert of("${SITE}scripts = [\"https://a.example/x.js\"]\n") == "site.toml:5 `https://a.example/x.js` is not a file of this site"
+    assert of("${SITE}licence = \"L\"\nlicence_link = \"javascript:x\"\n") == "site.toml:6 a link to `javascript:x` is refused"
+    // No alt text, and no file.
+    assert of("${SITE}picture = \"p.png\"\n") == "2 problems"
+    assert of(SITE.replace("https://example.org/x/", "example.org")) == "site.toml:2 `address` is not a full web address"
+    assert of("${SITE}a = \n").starts_with("site.toml:5 ") || of("${SITE}a = \n").contains("problems")
+}
+
+test "Arabic reads from right to left" {
+    let settings = SITE.replace("\"en\"", "\"ar\"")
+    let body = "## مقدمة قصيرة\n\nمرحبا بكم في `bloodpress` — 2027\n\nThis is English.\n\n```\nls\n```\n\n[إلى المقدمة](#مقدمة-قصيرة)\n"
+    let html = output(source(settings, [("index.md", "+++\ntitle = \"موقعي\"\n+++\n$body")], []), "index.html")
+    assert html.contains("<html lang=\"ar\" dir=\"rtl\">")
+    assert html.contains("id=\"مقدمة-قصيرة\"")
+    assert html.contains("<h2>مقدمة قصيرة</h2>")
+    assert html.contains("<p>مرحبا بكم في <code>bloodpress</code> — 2027</p>")
+    assert html.contains("<p dir=\"ltr\">This is English.</p>")
+    assert html.contains("<pre class=\"code\" dir=\"ltr\">")
+}
+
+test "one Arabic page, paragraph, item and cell on an English site" {
+    let page = ("ar.md", "+++\ntitle = \"صفحة\"\nlanguage = \"ar\"\n+++\nنص\n")
+    let body = "Hello.\n\nمرحبا بالعالم, hello\n\n- one\n- واحد\n\n| a | ب |\n|---|---|\n| شيء | b |\n"
+    let src = source(SITE, [("index.md", "+++\ntitle = \"P\"\n+++\n$body"), page], [])
+    let html = output(src, "index.html")
+    assert html.contains("<html lang=\"en\" dir=\"ltr\">") && html.contains("<p>Hello.</p>")
+    assert html.contains("<p dir=\"rtl\">مرحبا بالعالم, hello</p>")
+    assert html.contains("<li>one</li>\n<li dir=\"rtl\">واحد</li>")
+    assert html.contains("<th scope=\"col\" dir=\"rtl\">ب</th>") && html.contains("<td dir=\"rtl\">شيء</td><td>b</td>")
+    assert output(src, "ar.html").contains("<html lang=\"ar\" dir=\"rtl\">")
+}
+
+test "other scripts, accents and emoji" {
+    let html = page_of("## Über “Größe” — 日本語 😀\n\nCafé 😀 — naïve\n\n### E\u{301}t\u{e9}\n")
+    assert html.contains("id=\"über-größe-日本語\"")
+    assert html.contains("<p>Café 😀 — naïve</p>")
+}
+
+test "a | in a table" {
+    let html = page_of("| a \\| b | c |\n|---|--:|\n| `x \\| y` | 1 \\| 2 |\n| only one |\n")
+    assert html.contains("<th scope=\"col\">a | b</th><th scope=\"col\" class=\"right\">c</th>")
+    assert html.contains("<td><code>x | y</code></td><td class=\"right\">1 | 2</td>")
+    assert html.contains("<td>only one</td><td class=\"right\"></td>")
+}
+
+test "the blocks" {
+    let html = page_of("::: hero\nsmall\n\n# Big\n\nlede\n\n```copy\ncurl x | sh\n```\n\n[a](#s) [b](#s)\n\n- x\n\n![alt](p.png \"cap\")\n:::\n\n## S\n\n::: cards\n### One\ntext\n### Two\n- y\n:::\n\n::: columns\n### Yes\n- [x] z\n\n### No\n- [ ] w\n:::\n\n::: small\nprint\n:::\n")
+    assert html.contains("<main id=\"main\" class=\"landing\">")
+    assert html.contains("<p class=\"eyebrow\">small</p>\n<h1 class=\"title\">Big</h1>\n<p class=\"lede\">lede</p>")
+    assert html.contains("<div class=\"command\"><code>curl x | sh</code><button class=\"copy\" type=\"button\" data-done=\"Copied\" hidden>Copy</button></div>")
+    assert html.contains("<p class=\"actions\"><a href=\"#s\">a</a> <a href=\"#s\">b</a></p>")
+    assert html.contains("<div class=\"hero-art\">\n<figure class=\"shot\"><img src=\"p.png\" width=\"40\" height=\"30\" alt=\"alt\"><figcaption>cap</figcaption></figure>\n</div>")
+    assert html.contains("<div class=\"cards\">\n<article class=\"card\">\n<h3 id=\"one\">One</h3>\n<p>text</p>\n</article>\n<article class=\"card\">\n<h3 id=\"two\">Two</h3>")
+    assert html.contains("<li class=\"yes\">z</li>") && html.contains("<li class=\"no\">w</li>")
+    assert html.contains("<div class=\"small\">\n<p>print</p>\n</div>")
+    assert !html.contains("decoding=")
+}
+
+test "pictures: one is a figure, several are a gallery, a .webp beside it is offered first" {
+    let src = one("![a](p.png)\n\n![a](p.png)\n![b](p.png)\n\ntext ![c](p.png) text\n")
+    src.files.push("p.webp")
+    let html = output(src, "index.html")
+    assert html.contains("<figure class=\"shot\"><picture><source type=\"image/webp\" srcset=\"p.webp\"><img src=\"p.png\" width=\"40\" height=\"30\" alt=\"a\" loading=\"lazy\"></picture></figure>")
+    assert html.contains("<div class=\"gallery\">\n<figure class=\"shot\">")
+    assert html.contains("<p>text <picture>")
+}
+
+test "mistakes with blocks" {
+    assert only_problem("::: card\n### x\n:::\n", 4, "there is no block `card`")
+    assert only_problem("text\n\n:::\n", 6, "none is open")
+    assert only_problem("::: cards\n### x\n", 4, "never closed")
+    assert only_problem("::: cards\ntext\n:::\n", 5, "before the first card")
+    assert only_problem("::: small\n## x\n:::\n", 5, "a ## heading inside")
+    assert only_problem("text\n\n# Late\n", 6, "comes too late")
+    let nested = problems_of(one("::: cards\n::: small\n:::\n:::\n"))
+    assert nested.len() == 2 && nested[0].what.contains("inside another one")
+    // In code, they are text.
+    assert page_of("```\n::: nothing\n## x {#y}\n```\n").contains("<code>::: nothing\n## x {#y}</code>")
+}
+
+test "the Markdown twin and llms.txt" {
+    let src = source("${SITE}licence = \"L\"\nfooter = \"The [end](https://a.example/).\"\n", [
+        ("index.md", "+++\ntitle = \"P\"\nllms = [\"b\"]\n+++\n::: hero\nabove\n\n# Big\n\n```sh copy\nls\n```\n:::\n\n## A\n\na\n\n## B c {#b}\n\n::: cards\n### D\nd\n:::\n\nlast\n"),
+        ("two.md", "+++\ntitle = \"Two\"\ndescription = \"About two\"\nupdated = 2027-01-02\n+++\nbody\n"),
+    ], [])
+    assert output(src, "index.md") == "# Big\n\nabove\n\n```sh\nls\n```\n\n## A\n\na\n\n## B c\n\n### D\nd\n\nlast\n\n---\n\nLicence L. The [end](https://a.example/).\n\n<https://example.org/x/>\n"
+    assert output(src, "two.md").starts_with("# Two\n\nAbout two\n\nbody\n\n---\n")
+    let llms = output(src, "llms.txt")
+    assert llms.starts_with("# T & Co\n\n> D\n\nLicence L. The [end](https://a.example/).\n\n## B c\n\n### D\nd\n\nlast\n\n## Pages\n\n")
+    assert llms.contains("- [Two — T & Co](https://example.org/x/two.md): About two\n")
+    let map = output(src, "sitemap.xml")
+    assert map.contains("<loc>https://example.org/x/</loc></url>") && map.contains("<loc>https://example.org/x/two.html</loc><lastmod>2027-01-02</lastmod>")
+    assert output(src, "robots.txt").contains("Sitemap: https://example.org/x/sitemap.xml")
+}
+
+test "pages in folders find their way back" {
+    let src = source(SITE, [
+        ("a/b.md", "+++\ntitle = \"B\"\norder = 2\n+++\n![x](../p.png) and [home](../index.html) and [c](c.html)\n"),
+        ("a/c.md", "+++\ntitle = \"C\"\norder = 1\nmenu = \"\"\n+++\n"),
+        ("index.md", "+++\ntitle = \"P\"\n+++\n[b](a/b.html)\n"),
+    ], ["p.png"])
+    let html = output(src, "a/b.html")
+    assert html.contains("<link rel=\"stylesheet\" href=\"../style.css\">") && html.contains("src=\"../bloodpress.js\"")
+    assert html.contains("<link rel=\"canonical\" href=\"https://example.org/x/a/b.html\">")
+    assert html.contains("<a href=\"../index.html\">P</a>\n<a href=\"../a/b.html\" aria-current=\"page\">B</a>\n</nav>")
+}
+
+test "a menu link to a section, from everywhere" {
+    let src = source("${SITE}[[menu]]\ntext = \"S\"\nlink = \"#s\"\n", [("index.md", "+++\ntitle = \"P\"\n+++\n## S\n"), ("b.md", "+++\ntitle = \"B\"\n+++\n")], [])
+    assert output(src, "index.html").contains("<a href=\"#s\">S</a>")
+    assert output(src, "b.html").contains("<a href=\"index.html#s\">S</a>")
+}
+
+test "names that bloodpress needs itself" {
+    let taken = problems_of(source(SITE, [("index.md", "+++\ntitle = \"P\"\n+++\n")], ["style.css"]))
+    assert taken.len() == 1 && taken[0].file == "files/style.css"
+    let robots = source(SITE, [("index.md", "+++\ntitle = \"P\"\n+++\n")], ["robots.txt"])
+    assert output(robots, "robots.txt") == "MISSING"
+    assert problems_of(source(SITE, [("a.md", "+++\ntitle = \"P\"\n+++\n")], []))[0].what == "the site has no first page"
+}
+
+/// Pieces of pages, to be thrown together.
+priv const PARTS: [str; 44] = [
+    "# ", "## ", "### ", ":::", "::: hero", "::: cards", "::: columns", "::: small", "\n", "\n\n", "\n", "\n\n", "```", "~~~", "`", "*", "**", "_",
+    "- ", "- [x] ", "- [ ] ", "1. ", "> ", "|", "|---|", "\\|", "[", "](", ")", "![", "{#", "}", "<b>", "</b>", "<script>", "<!--", "é", "—", "😀",
+    "مرحبا", "word", " ", "    ", "+++",
+]
+
+test "no page makes the program stop, and none gets raw HTML through" {
+    verify.property(seed: 2027, trials: 600) { mut t =>
+        let body = ""
+        for _ in 0..t.pick(40) { body.push(PARTS[t.pick(PARTS.len())]) }
+        let problems: Vec<Problem> = []
+        let made = make_site(one(body), mut problems)
+        let good = true
+        for f in made.texts {
+            if f.0 == "index.html" && (f.1.contains("<b>") || f.1.contains("<script>")) { good = false }
+        }
+        good
+    }
+}

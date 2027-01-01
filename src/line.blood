@@ -194,7 +194,7 @@ priv fn Line.event(mut l: Line, ev: md.Inline, spot: Spot, shelf: Shelf, mut pro
 }
 
 priv fn refuse_link(spot: Spot, to: str, mut problems: Vec<Problem>) {
-    report(mut problems, spot.file, spot.find(to), "a link to `$to` is refused", "A link can go to a page or file of this site, or to https:, http:, mailto: or tel:.")
+    report(mut problems, spot.file, spot.find(to), "a link to `$to` is refused", LINK_TODO)
 }
 
 priv fn Line.open_link(mut l: Line, to: str, hint: str) {

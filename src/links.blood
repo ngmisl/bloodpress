@@ -82,7 +82,7 @@ priv fn look(s: Sheet, site: Settings, template: (str, str), mut problems: Vec<P
 /// What is wrong with an address, and what to do. Addresses on other servers are not looked at.
 priv fn check_ref(r: Ref, page: str, paths: Set<str>, seen: Map<str, Seen>, site: Settings) -> Option<(str, str)> {
     if !html.is_safe_url(r.to) && !(r.tag == "img" && r.to.starts_with("data:image/")) {
-        return .Some(("the address `${r.to}` is refused", "An address can go to a page or file of this site, or to https:, http:, mailto: or tel:."))
+        return .Some(("a link to `${r.to}` is refused", LINK_TODO))
     }
     let own = r.to.starts_with(site.address)
     if is_elsewhere(r.to) && !own { return .None }
@@ -108,7 +108,7 @@ priv fn check_ref(r: Ref, page: str, paths: Set<str>, seen: Map<str, Seen>, site
     }
     if hash + 1 < to.len() && seen.get_view(target) is .Some(there) {
         let id = ""
-        try { std.url.decode_segment(to[hash + 1..], mut id)? } catch { std.Malformed { .. } => () }
+        try { std.url.decode_segment(to[hash + 1..], mut id)? } catch { std.Malformed { .. } => id = to[hash + 1..].clone() }
         if !there.ids.contains(id) && id != "top" {
             return .Some(("there is no `#$id` on $target", "Give the heading this id: ## Its text {#$id}"))
         }

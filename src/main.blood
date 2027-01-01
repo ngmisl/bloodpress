@@ -75,17 +75,21 @@ priv fn trim_slash(path: str) -> str {
 fn build(site: str, out: str, write: bool) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let problems: Vec<Problem> = []
     let src = read_site(site, mut problems)?
-    if src.settings.is_empty() { return tell(problems)? }
+    // A page that can't be read would only cause more problems further on.
+    if !problems.is_empty() {
+        tidy(mut problems)
+        return tell(problems)
+    }
     let made = make_site(src, mut problems)
     if problems.is_empty() && write { write_site(site, out, made, mut problems)? }
-    if !problems.is_empty() { return tell(problems)? }
+    if !problems.is_empty() { return tell(problems) }
     let count = made.texts.len() + made.copies.len()
     let pages = if made.pages == 1 { "1 page" } else { "${made.pages} pages" }
     std.sys.Stdio.write_out(if write { "$out: $pages, $count files\n" } else { "$site: $pages, $count files, nothing wrong\n" })?
     0
 }
 
-fn tell(problems: Vec<Problem>) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+fn tell(problems: Vec<Problem>) -> u8 needs { std.sys.Stdio } {
     let out = ""
     for p in problems { out.push(p.text()) }
     out.push(if problems.len() == 1 { "1 problem. Nothing was written.\n" } else { "${problems.len()} problems. Nothing was written.\n" })
