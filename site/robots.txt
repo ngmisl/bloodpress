@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /
-
-Sitemap: https://ngmisl.github.io/bloodbank/sitemap.xml

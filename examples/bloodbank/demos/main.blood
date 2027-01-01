@@ -1,7 +1,7 @@
-namespace wasm
+namespace demos
 
 // BloodBank's landing page, compiled to WebAssembly.
-// site/app.js calls these exports with buffers from blood_alloc.
+// files/app.js calls these exports with buffers from blood_alloc.
 // Every argument is a byte slice; numbers travel as little-endian bytes
 // in a small parameter buffer, because that is the call shape that
 // Blood 0.0.30 passes correctly on wasm32-unknown-unknown.
@@ -41,7 +41,7 @@ fn put_f32(mut b: [u8], at: u64, v: f32) {
 @export("bb_brief")
 pub fn bb_brief(inp: [u8], mut out: [u8]) -> i32 {
     let text = std.text.from_utf8_lossy(inp)
-    let r = core.brief(text)
+    let r = brief(text)
     let b = std.bytes.Bytes.new()
     b.push_byte(if r.changed { 49u8 } else { 48u8 })
     b.push_byte(10u8)
@@ -57,7 +57,7 @@ pub fn bb_brief(inp: [u8], mut out: [u8]) -> i32 {
 @export("bb_cage")
 pub fn bb_cage(inp: [u8], mut out: [u8]) -> i32 {
     let text = std.text.from_utf8_lossy(inp)
-    let v = core.cage(text)
+    let v = cage(text)
     let b = std.bytes.Bytes.new()
     b.push_byte(48u8 + v.kind.to_u8())
     b.push_byte(10u8)

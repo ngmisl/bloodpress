@@ -1,4 +1,4 @@
-namespace core
+namespace demos
 
 // A small illustration of what `bloodbank brief` does to command output:
 // short output stays as it is, long output is cut to the lines that show

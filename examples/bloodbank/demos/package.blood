@@ -1,0 +1,8 @@
+/// The two demos and the moving cells of BloodBank's page, as WebAssembly. Not a part of bloodpress.
+Package {
+    name: "demos"
+    version: "0.1.0"
+    entry: "demos.main"
+    caps: []
+    ffi: Ffi { symbols: ["bb_brief", "bb_cage", "bb_cells_init", "bb_cells_step"] }
+}

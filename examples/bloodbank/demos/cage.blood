@@ -1,4 +1,4 @@
-namespace core
+namespace demos
 
 // A small checker for some of the sandbox rules that the README describes.
 // It is an illustration to play with, not BloodBank's real sandbox.

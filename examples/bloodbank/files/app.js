@@ -1,5 +1,5 @@
 // BloodBank landing page: thin glue around the Blood WebAssembly module (wasm.js).
-// The demos and the hero cells are computed by the Blood code in web/wasm; this file
+// The demos and the hero cells are computed by the Blood code in demos/; this file
 // only moves bytes in and out and paints the canvas.
 (function () {
   "use strict";
@@ -257,45 +257,15 @@
     apply();
   }
 
-  // ---------- copy button ----------
-
-  function setupCopy() {
-    document.querySelectorAll("[data-copy]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        var src = document.querySelector(btn.getAttribute("data-copy"));
-        if (!src) return;
-        var text = src.textContent;
-        var done = function () {
-          var old = btn.textContent;
-          btn.textContent = "Copied";
-          setTimeout(function () { btn.textContent = old; }, 1600);
-        };
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text, done); });
-        } else {
-          fallbackCopy(text, done);
-        }
-      });
-    });
-  }
-
-  function fallbackCopy(text, done) {
-    var ta = document.createElement("textarea");
-    ta.value = text;
-    ta.setAttribute("readonly", "");
-    ta.style.position = "fixed";
-    ta.style.opacity = "0";
-    document.body.appendChild(ta);
-    ta.select();
-    try { document.execCommand("copy"); done(); } catch (e) { /* leave it */ }
-    document.body.removeChild(ta);
-  }
-
   // ---------- hero: blood cells on a canvas, moved by the wasm module ----------
 
   function setupCells() {
-    var canvas = document.getElementById("cells-canvas");
-    if (!canvas || !canvas.getContext) return;
+    var hero = document.querySelector(".hero");
+    if (!hero) return;
+    var canvas = document.createElement("canvas");
+    canvas.className = "hero-canvas";
+    canvas.setAttribute("aria-hidden", "true");
+    hero.prepend(canvas);
     var ctx = canvas.getContext("2d");
     var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -396,16 +366,13 @@
       }, 150);
     });
 
-    var hero = canvas.parentElement;
-    if (hero) {
-      hero.addEventListener("pointermove", function (ev) {
-        var rect = canvas.getBoundingClientRect();
-        pointer.x = ev.clientX - rect.left;
-        pointer.y = ev.clientY - rect.top;
-        pointer.active = true;
-      });
-      hero.addEventListener("pointerleave", function () { pointer.active = false; });
-    }
+    hero.addEventListener("pointermove", function (ev) {
+      var rect = canvas.getBoundingClientRect();
+      pointer.x = ev.clientX - rect.left;
+      pointer.y = ev.clientY - rect.top;
+      pointer.active = true;
+    });
+    hero.addEventListener("pointerleave", function () { pointer.active = false; });
 
     start();
   }
@@ -413,13 +380,9 @@
   function init() {
     setupBrief();
     setupCage();
-    setupCopy();
     setupCells();
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
-  } else {
-    init();
-  }
+  // The page loads this file with `defer`, so everything is there.
+  init();
 })();

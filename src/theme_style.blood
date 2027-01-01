@@ -357,8 +357,9 @@ code { direction: ltr; unicode-bidi: isolate; }
 }
 
 /* A page without a hero is for reading: narrower and closer together. */
-.text { --wrap: 860px; padding-block: clamp(1.2rem, 3vw, 2.2rem) clamp(2.5rem, 6vw, 4rem); }
+.text { --wrap: 860px; padding-bottom: clamp(2.5rem, 6vw, 4rem); }
 .text .section { padding-block: clamp(1.1rem, 2.6vw, 1.7rem); }
+.text .hero + .section { padding-top: clamp(2.2rem, 5vw, 3.4rem); }
 .text .section h2 { font-size: clamp(1.5rem, 1.2rem + 1.2vw, 1.95rem); }
 
 .small { margin-top: 1.25rem; }
