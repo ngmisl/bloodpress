@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BloodBank — an agent for your terminal, written in Blood</title>
+<meta name="description" content="An agent for your terminal, written in Blood. Works with the plan or the key you already have, and every command it runs is locked into a sandbox. Linux only, for now.">
+<link rel="canonical" href="https://ngmisl.github.io/bloodbank/">
+<meta name="theme-color" content="#1a0609">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BloodBank">
+<meta property="og:title" content="BloodBank — an agent for your terminal, written in Blood">
+<meta property="og:description" content="Works with the plan or the key you already have, and every command it runs is locked into a sandbox.">
+<meta property="og:url" content="https://ngmisl.github.io/bloodbank/">
+<meta property="og:image" content="https://ngmisl.github.io/bloodbank/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="BloodBank: an agent for your terminal, written in Blood">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="BloodBank — an agent for your terminal, written in Blood">
+<meta name="twitter:description" content="Works with the plan or the key you already have, and every command it runs is locked into a sandbox.">
+<meta name="twitter:image" content="https://ngmisl.github.io/bloodbank/og.png">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="og.png">
+<link rel="stylesheet" href="style.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"BloodBank","url":"https://ngmisl.github.io/bloodbank/","codeRepository":"https://github.com/ngmisl/bloodbank","license":"https://github.com/ngmisl/bloodbank/blob/main/LICENSE","applicationCategory":"DeveloperApplication","operatingSystem":"Linux","description":"An agent for your terminal, written in Blood. It works with the plan or the key that you already have, and every command it runs is locked into a sandbox.","offers":{"@type":"Offer","price":"0"},"softwareVersion":"pre-alpha"}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="#top"><svg class="drop" viewBox="0 0 24 32" width="20" height="26" aria-hidden="true"><path d="M12 1C12 1 2 13 2 20a10 10 0 0 0 20 0C22 13 12 1 12 1z"/></svg><span>BloodBank</span></a>
+    <nav class="site-nav" aria-label="Sections">
+      <a href="#demos">Try it</a>
+      <a href="#features">Features</a>
+      <a href="#screen">Screen</a>
+      <a href="#sandbox">Sandbox</a>
+      <a href="#cells">Cells</a>
+      <a href="#tested">Tested</a>
+      <a href="index.md">Markdown</a>
+      <a class="nav-gh" href="https://github.com/ngmisl/bloodbank">GitHub</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<section class="hero" id="top">
+  <canvas id="cells-canvas" class="hero-canvas" aria-hidden="true"></canvas>
+  <div class="wrap hero-inner">
+    <div class="hero-copy">
+      <p class="eyebrow">An agent for your terminal, written in Blood</p>
+      <h1 class="title">BloodBank</h1>
+      <p class="lede">An agent for your terminal, written in <a href="https://github.com/anomalyco/blood">Blood</a>. It works with the plan or the key that you already have, and every command it runs is locked into a sandbox.</p>
+      <div class="install">
+        <code id="install-cmd">curl -fsSL https://raw.githubusercontent.com/ngmisl/bloodbank/main/install.sh | sh</code>
+        <button class="copy" type="button" data-copy="#install-cmd" aria-label="Copy install command">Copy</button>
+      </div>
+      <div class="actions">
+        <a class="btn btn-primary" href="#start">Get started</a>
+        <a class="btn" href="https://github.com/ngmisl/bloodbank">Source on GitHub</a>
+      </div>
+      <ul class="badges"><li>Pre-alpha</li><li>Linux only, for now</li><li>MITNC-1.0</li></ul>
+    </div>
+    <figure class="hero-shot">
+<picture>
+  <source type="image/webp" srcset="assets/pictures/start.webp">
+  <img src="assets/pictures/start.png" width="880" height="628" alt="The first screen: a red drop, the model, how hard it thinks, the project, its notes and the sandbox" loading="eager">
+</picture>
+<figcaption>The first screen: a red drop, the model, how hard it thinks, the project, its notes and the sandbox. The pictures show a made-up project and a stand-in for the model.</figcaption>
+
+    </figure>
+  </div>
+</section>
+
+<section class="section" id="features">
+  <div class="wrap">
+    <h2>What it is</h2>
+    <p class="sub">An agent for your terminal, written in Blood. These are the things it does, in its own words.</p>
+    <div class="cards">
+      <article class="card">
+        <h3>Your plan or your key.</h3>
+        <p>ChatGPT and Claude plans through the makers' own programs, or a key for OpenAI, Anthropic, NanoGPT, OpenRouter and others, or a model on your own computer.</p>
+      </article>
+      <article class="card">
+        <h3>A sandbox that is always on.</h3>
+        <p>Commands see the project and nothing else of yours, write only there, and have no internet until you say yes. If the sandbox can't be built, nothing runs.</p>
+      </article>
+      <article class="card">
+        <h3>Fewer tokens.</h3>
+        <p>Long output comes back short, with every error still in it, and the whole output is kept in a file. Tokens are counted exactly, not guessed.</p>
+      </article>
+      <article class="card">
+        <h3>One file.</h3>
+        <p>The Blood team's tools, a PDF reader, a reader for pictures, the Blood skill and the Blood playbook are inside.</p>
+      </article>
+      <article class="card">
+        <h3>A screen worth looking at.</h3>
+        <p>Answers as they are written, changes in colour, every command with its output, menus for the model and for how hard it thinks. Or line by line, if you like that better.</p>
+      </article>
+      <article class="card">
+        <h3>A small model decides first.</h3>
+        <p>Jeff, Nemotron, Jev and others say in a moment which tool fits, whether a small model is enough, and whether a risky step is what you asked for.</p>
+      </article>
+      <article class="card">
+        <h3>Blood cells.</h3>
+        <p>When a task has parts that don't need each other, the agent starts others like itself. They work at the same time, each in a copy of its own, and what they changed is put together at the end.</p>
+      </article>
+      <article class="card">
+        <h3>Search with what you have.</h3>
+        <p>Any search service can be connected, also by the agent itself.</p>
+      </article>
+
+    </div>
+  </div>
+</section>
+
+<section class="section" id="demos">
+  <div class="wrap">
+    <h2>Try it in your browser</h2>
+    <p class="sub">The two boxes below run in this page. They are small illustrations, written for this page in Blood and compiled to WebAssembly: how BloodBank shortens command output, and which rules its sandbox has. BloodBank itself does more. No server is behind them.</p>
+    <div class="demos">
+      <article class="demo" id="demo-brief">
+        <h3>Fewer tokens: <code>brief</code></h3>
+        <p>Long output comes back short, with every error still in it, and the whole output is kept in a file. Pick a sample or paste real output, and see what a brief makes of it.</p>
+        <div class="demo-controls">
+          <label class="field-label" for="brief-preset">Sample output</label>
+          <select id="brief-preset" class="mono">
+            <option value="cargo">cargo test, with failures</option>
+            <option value="pytest">pytest -v, with failures</option>
+            <option value="log">a server's log</option>
+          </select>
+          <button id="brief-run" class="btn btn-small btn-primary" type="button">Brief it</button>
+        </div>
+        <label class="sr-only" for="brief-input">Command output</label>
+        <textarea id="brief-input" class="mono" spellcheck="false" rows="10"></textarea>
+        <div class="demo-result">
+          <div class="demo-stats" id="brief-stats">before → after</div>
+          <pre id="brief-output" class="brief-out mono" aria-live="polite"></pre>
+        </div>
+      </article>
+      <article class="demo" id="demo-cage">
+        <h3>The sandbox rules</h3>
+        <p>A command sees the project and nothing else of yours, writes only there, and has no internet until you say yes. Type a command and see which rule it meets.</p>
+        <div class="chips" id="cage-chips">
+          <button class="chip" type="button" data-cmd="ls -la">ls -la</button>
+          <button class="chip" type="button" data-cmd="python3 test_invoice.py">python3 test_invoice.py</button>
+          <button class="chip" type="button" data-cmd="cat ~/.ssh/id_rsa">cat ~/.ssh/id_rsa</button>
+          <button class="chip" type="button" data-cmd="cat .env">cat .env</button>
+          <button class="chip" type="button" data-cmd="curl https://example.com">curl https://example.com</button>
+          <button class="chip" type="button" data-cmd="echo hi > .git/hooks/pre-commit">echo hi &gt; .git/hooks/pre-commit</button>
+          <button class="chip" type="button" data-cmd="echo $OPENAI_API_KEY">echo $OPENAI_API_KEY</button>
+          <button class="chip" type="button" data-cmd="cat ../other-project/main.py">cat ../other-project/main.py</button>
+        </div>
+        <div class="demo-controls">
+          <label class="sr-only" for="cage-input">Command</label>
+          <input id="cage-input" class="mono" type="text" value="ls -la" spellcheck="false" autocomplete="off">
+          <button id="cage-run" class="btn btn-small btn-primary" type="button">Ask the rules</button>
+        </div>
+        <div class="verdict" id="cage-verdict" data-verdict="allow">
+          <span class="verdict-badge">allowed</span>
+          <p class="verdict-reason">Reason text.</p>
+        </div>
+        <p class="fineprint">This is a small illustration of the rules the README lists, not BloodBank's real sandbox. The real one is built from Linux namespaces, a file system of its own, file rules (Landlock) and a filter for system calls. No Docker and no root.</p>
+      </article>
+    </div>
+    <p class="fineprint">The page itself is a Blood program too: one generates the page, and the demos and the moving cells at the top are compiled to WebAssembly. Both are in <code>homepage/web/</code> in the repository, and the result is plain static files. No server, no tracker, no request to anyone else.</p>
+  </div>
+</section>
+
+<section class="section" id="screen">
+  <div class="wrap">
+    <h2>The screen</h2>
+    <p class="sub">Answers as they are written, changes in colour, every command with its output. The pictures show a made-up project and a stand-in for the model.</p>
+    <figure class="shot shot-lead">
+<picture>
+  <source type="image/webp" srcset="assets/pictures/talk.webp">
+  <img src="assets/pictures/talk.png" width="1200" height="1296" alt="BloodBank in a terminal: it runs the tests of a small invoice tool, changes one line, and explains what was wrong in a table" loading="lazy">
+</picture>
+<figcaption>It runs the tests of a small invoice tool, changes one line, and explains what was wrong in a table.</figcaption>
+
+    </figure>
+    <div class="gallery">
+      <figure class="shot">
+<picture>
+  <source type="image/webp" srcset="assets/pictures/ask.webp">
+  <img src="assets/pictures/ask.png" width="880" height="628" alt="BloodBank asks: may it use the internet for this command? y yes once, a always in this project, n no" loading="lazy">
+</picture>
+<figcaption>It asks before it uses the internet: y yes once, a always in this project, n no.</figcaption>
+      </figure>
+      <figure class="shot">
+<picture>
+  <source type="image/webp" srcset="assets/pictures/model.webp">
+  <img src="assets/pictures/model.png" width="880" height="628" alt="The menu of models, with a field to search in" loading="lazy">
+</picture>
+<figcaption>The menu of models, with a field to search in.</figcaption>
+      </figure>
+      <figure class="shot">
+<picture>
+  <source type="image/webp" srcset="assets/pictures/commands.webp">
+  <img src="assets/pictures/commands.png" width="880" height="628" alt="The list of commands after typing a slash, on a light ground" loading="lazy">
+</picture>
+<figcaption>The list of commands after typing a slash, on a light ground.</figcaption>
+      </figure>
+      <figure class="shot">
+<picture>
+  <source type="image/webp" srcset="assets/pictures/light.webp">
+  <img src="assets/pictures/light.png" width="880" height="628" alt="An answer with coloured Python code, a numbered list and a quote, on a light ground" loading="lazy">
+</picture>
+<figcaption>An answer with coloured Python code, a numbered list and a quote, on a light ground.</figcaption>
+      </figure>
+      <figure class="shot">
+<picture>
+  <source type="image/webp" srcset="assets/pictures/think.webp">
+  <img src="assets/pictures/think.png" width="880" height="670" alt="The menu: xhigh, high, medium, low and default" loading="lazy">
+</picture>
+<figcaption>How hard it thinks: xhigh, high, medium, low and default.</figcaption>
+      </figure>
+      <figure class="shot">
+<picture>
+  <source type="image/webp" srcset="assets/pictures/cells.webp">
+  <img src="assets/pictures/cells.png" width="880" height="429" alt="Four cells at work: three red ones with the command each runs and how many steps it took, and a white one that is done" loading="lazy">
+</picture>
+<figcaption>Four cells at work: three red ones with the command each runs and how many steps it took, and a white one that is done.</figcaption>
+      </figure>
+
+    </div>
+  </div>
+</section>
+
+<section class="section" id="start">
+  <div class="wrap">
+    <h2>Start</h2>
+    <p class="sub">Linux only, for now. One file goes into <code>~/.local/bin</code>, for Linux on x86-64 or ARM. Nothing is built, and no root is needed.</p>
+    <pre class="code"><code>curl -fsSL https://raw.githubusercontent.com/ngmisl/bloodbank/main/install.sh | sh
+bloodbank doctor                 # what works on this computer, and what to do about the rest
+bloodbank login                  # which plans and keys are there</code></pre>
+    <p>It runs on old and new systems, because it brings its own C library; <code>curl</code>, <code>bash</code> and <code>git</code> should be there. Then go to the folder of a project:</p>
+    <pre class="code"><code>bloodbank init                   once: the agent gets to know the project and writes AGENTS.md
+bloodbank                        talk with an agent about the project
+bloodbank run "TASK"             one task, then end. What comes in over a pipe is added to it
+bloodbank run -c "MORE"          go on with the last conversation here
+bloodbank use SERVICE/MODEL      the model for next time</code></pre>
+    <p><code>bloodbank help</code> lists the rest. In a talk, F1 or <code>/help</code> does. New versions come with <code>bloodbank update</code>; nothing else looks for updates, so BloodBank never fetches anything of that kind by itself.</p>
+  </div>
+</section>
+
+<section class="section" id="plans">
+  <div class="wrap">
+    <h2>Plans and keys</h2>
+    <p class="sub">Your plan or your key. A plan runs through the maker's own program, unchanged: <a href="https://github.com/openai/codex">Codex</a> or <a href="https://code.claude.com">Claude Code</a>.</p>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>What you have</th><th>Sign in</th><th>Then</th></tr></thead>
+        <tbody>
+          <tr><td>ChatGPT plan</td><td><code>bloodbank login codex</code></td><td><code>bloodbank use codex</code></td></tr>
+          <tr><td>Claude plan</td><td><code>bloodbank login claude</code></td><td><code>bloodbank use claude</code></td></tr>
+          <tr><td>A key</td><td><code>bloodbank login nanogpt</code></td><td><code>bloodbank models nanogpt</code>, <code>bloodbank use nanogpt/MODEL</code></td></tr>
+          <tr><td>A model on this computer</td><td>nothing to do</td><td><code>bloodbank use ollama/MODEL</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>You sign in there, and BloodBank never sees that login. Keys come from the usual variables, such as <code>OPENAI_API_KEY</code>, or are saved by <code>bloodbank login</code> in a file that only you can read. Commands in the sandbox never see them.</p>
+    <p>Known by name: openai, anthropic, nanogpt, openrouter, gemini, groq, deepseek, mistral, xai, together, fireworks, cerebras, moonshot, zai, minimax, nvidia, and on this computer ollama, lmstudio, llamacpp, vllm. Any other service that speaks like OpenAI or Anthropic goes into the settings, and so does another address for one of these.</p>
+  </div>
+</section>
+
+<section class="section" id="sandbox">
+  <div class="wrap">
+    <h2>The sandbox</h2>
+    <p class="sub">A sandbox that is always on. It is built from what Linux has: namespaces, a file system of its own, file rules (Landlock) and a filter for system calls. No Docker and no root. If the sandbox can't be built, nothing runs.</p>
+    <div class="split">
+      <div class="panel panel-can">
+        <h3>What a command can do</h3>
+        <ul class="ticks">
+          <li>read and write in the project folder, and in a <code>/tmp</code> and a home folder of its own</li>
+          <li>read and run the programs of the system and those in your <code>PATH</code></li>
+
+        </ul>
+      </div>
+      <div class="panel panel-cant">
+        <h3>What it can't</h3>
+        <ul class="crosses">
+          <li>see your home folder, your keys, other projects, other programs or your environment</li>
+          <li>see files in the project that look like secrets, such as <code>.env</code>, <code>*.key</code> or <code>.npmrc</code>: they are empty in there</li>
+          <li>change what would run outside later: git hooks and git settings, <code>.vscode</code>, <code>.envrc</code>, <code>.claude</code> and the like</li>
+          <li>reach the internet or servers on this computer, unless you allow it</li>
+          <li>leave anything running</li>
+
+        </ul>
+      </div>
+    </div>
+    <p>For internet, for opening pages and for tools of other programs it asks: yes, always in this project, or no. The sandbox stays on with both. With internet allowed, a command can send out what it can read, and that is the project: the sandbox protects your computer, not the project from the agent that works on it, so keep it in git. A flaw in the Linux kernel could also be a way out, as with every sandbox of this kind.</p>
+    <pre class="code"><code>bloodbank cage ls -la ~           try it yourself
+bloodbank cage --still            a command can't change the project either
+bloodbank cage --layer FOLDER     its changes go into that folder instead of the project</code></pre>
+  </div>
+</section>
+
+<section class="section" id="cells">
+  <div class="wrap">
+    <h2>Blood cells</h2>
+    <p class="sub">For work in several parts, the agent starts blood cells: other agents, each with one task. You don't have to ask for it.</p>
+    <ul class="ticks">
+          <li><strong>Red cells</strong> change files. <strong>White cells</strong> only look: where something is used, what a bug could come from, whether a change is right.</li>
+          <li><strong>Each has a layer of its own</strong> over the project. It sees the project as it was and its own changes, never the half-done work of another. When all are done, the changes come into the project together.</li>
+          <li><strong>Two changed the same file?</strong> Then they are put together line by line. Where that is not possible, the first one's version stays, the other one is kept beside it, and the agent is told to look at both.</li>
+          <li><strong>What you changed in the meantime is never overwritten.</strong> Your version stays, and the agent is told.</li>
+          <li><strong>Questions come to you,</strong> with the name of the cell that asks. The same sandbox and the same permissions count for all.</li>
+          <li><strong>Esc stops them all,</strong> and then nothing of theirs comes into the project. If one fails or takes too long, what it did so far does come, and it is marked as unfinished.</li>
+
+    </ul>
+    <p>Several at once also cost several times as much. What they used is added to the conversation's numbers. Cells can't start cells, don't commit and don't change the memory. It works with every service, and with <code>claude</code> and <code>codex</code>.</p>
+  </div>
+</section>
+
+<section class="section" id="tokens">
+  <div class="wrap">
+    <h2>Fewer tokens</h2>
+    <p class="sub">What <code>bloodbank brief</code> made of real output, in tokens of o200k. Short output stays as it is. When something was left out, the agent is told, and where the whole output is.</p>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Command</th><th>Before</th><th>After</th></tr></thead>
+        <tbody>
+          <tr><td><code>cargo test</code>, with failures</td><td>1,133</td><td>237</td></tr>
+          <tr><td><code>go test -v</code></td><td>1,564</td><td>41</td></tr>
+          <tr><td><code>pytest -v</code>, with failures</td><td>2,257</td><td>329</td></tr>
+          <tr><td><code>git diff</code></td><td>16,530</td><td>3,721</td></tr>
+          <tr><td><code>git log</code></td><td>5,080</td><td>1,848</td></tr>
+          <tr><td><code>grep</code> with many hits</td><td>13,927</td><td>3,654</td></tr>
+          <tr><td><code>ls -la</code></td><td>655</td><td>150</td></tr>
+          <tr><td>a server's log</td><td>7,523</td><td>184</td></tr>
+
+        </tbody>
+      </table>
+    </div>
+    <p class="fineprint">Tokens are counted exactly, not guessed: 12,663 texts with 4.2 million tokens, all counted the same as by OpenAI's own tiktoken.</p>
+  </div>
+</section>
+
+<section class="section" id="decide">
+  <div class="wrap">
+    <h2>A small model decides first</h2>
+    <p class="sub">A decision model writes no text. It gets a message and a few questions, and answers with a label or a number. That takes a fraction of a second and costs next to nothing.</p>
+    <div class="cards">
+      <article class="card">
+        <h3>Which tool fits.</h3>
+        <p>If one clearly stands out, the large model gets a hint. It may do something else.</p>
+      </article>
+      <article class="card">
+        <h3>Is a small model enough?</h3>
+        <p>A simple question without a tool goes to the model that you set as <code>small</code>, and the large one learns later what was said. If the small one thinks that it is not enough after all, the large one answers.</p>
+      </article>
+      <article class="card">
+        <h3>Does it need a plan?</h3>
+        <p>What is simple begins right away. For a task with several parts that build on each other, the large model looks around first, writes a short plan, and then carries it out. With <code>bloodbank set plan ask</code> you see the plan and say yes, or what you want changed. Until then the project is read-only for its commands.</p>
+      </article>
+      <article class="card">
+        <h3>Is it work for several?</h3>
+        <p>If a message has parts that don't need each other, the model gets a hint that blood cells could do them at the same time.</p>
+      </article>
+      <article class="card">
+        <h3>Did you ask for this?</h3>
+        <p>Before a step that needs the internet or another program of yours, it compares the step with what you said, and only with that, never with text from files or pages. If the two don't fit, you are asked, even where you had said "always".</p>
+      </article>
+      <article class="card">
+        <h3>On this computer, or the service you use.</h3>
+        <p>Jeff, Nemotron 3.5 Decision and others run in Ollama, LM Studio, llama.cpp or vLLM under their usual addresses, and nothing leaves it. NanoGPT, OpenRouter, <a href="https://eu-jev.com">eu-jev</a>, NVIDIA and TypeSafe work with the key that you have for them. <code>bloodbank decide</code> shows which there are, and which one is used.</p>
+      </article>
+    </div>
+    <p class="fineprint">What it gets to read: your message, the last few things that were said, and the steps that it has to judge. They go to the service of that model, so turn it off with <code>bloodbank set decide off</code> if that is not what you want. Without one, or when it does not answer within five seconds, everything goes on as before. It can be wrong in both directions, and it does not replace the sandbox.</p>
+  </div>
+</section>
+
+<section class="section" id="tools">
+  <div class="wrap">
+    <h2>Tools, search and memory</h2>
+    <div class="cards">
+      <article class="card">
+        <h3>Few tools of its own.</h3>
+        <p>The agent has few tools of its own: <code>shell</code>, <code>read</code> (text, folders, PDFs, pictures), <code>write</code>, <code>edit</code>, <code>fetch</code>, <code>search</code>, <code>connect_search</code>, <code>clojure</code>, <code>memory</code> and <code>cells</code>. In the shell it also finds what BloodBank carries: from the Blood team <code>bgrep</code>, <code>bfd</code>, <code>bdiff</code>, <code>bdu</code>, <code>bjq</code>, <code>bcsv</code>, <code>btoml</code>, <code>bmd</code>, <code>bsqlite</code>, <code>bawk</code>, <code>blood-sd</code> and <code>blood-loc</code>, and <code>blood_pdf</code> and <code>blood_ocr</code>, which read PDFs and pictures in English and Arabic, on this computer.</p>
+      </article>
+      <article class="card">
+        <h3>Clojure and skills.</h3>
+        <p>For work that takes many small steps, the agent can write one script instead of asking for each step. <code>bloodbank add clojure</code> fetches <a href="https://babashka.org">Babashka</a> for that and checks it. Blood's own skill and the <a href="https://github.com/ngmisl/awesome-blood">Blood playbook</a> are built in. Your own go into <code>~/.config/bloodbank/skills</code>, and those of a project into its folder.</p>
+      </article>
+      <article class="card">
+        <h3>Search with what you have.</h3>
+        <p>BloodBank uses the service whose key is there: <code>SEARXNG_URL</code>, <code>BRAVE_API_KEY</code>, <code>KAGI_API_KEY</code>, <code>TAVILY_API_KEY</code>, <code>EXA_API_KEY</code>, <code>LINKUP_API_KEY</code>, <code>JINA_API_KEY</code>, <code>FIRECRAWL_API_KEY</code>, <code>OLLAMA_API_KEY</code> or <code>SYNTHETIC_API_KEY</code>. Without one, <code>codex</code> and <code>claude</code> search with their own. Any other service can be described instead of programmed, also by the agent itself.</p>
+      </article>
+      <article class="card">
+        <h3>What it remembers.</h3>
+        <p>BloodBank keeps short notes about each project for later conversations: what you want there in general, what was decided and why, what was hard to find out. The agent writes them by itself when something is worth keeping, and you see each one as it is written. Keys and passwords are never kept. The notes are in one file on your computer, outside of the project, where the agent's commands can't get to.</p>
+      </article>
+    </div>
+    <p class="fineprint">Other agents can use BloodBank's tools and its sandbox over MCP: <code>bloodbank mcp</code>. Settings live in <code>~/.config/bloodbank/settings.json</code>, where a few more things have their place. A project can't change any of it.</p>
+  </div>
+</section>
+
+<section class="section" id="tested">
+  <div class="wrap">
+    <h2>What was tested, and what was not</h2>
+    <p class="sub">BloodBank is pre-alpha: experiments only, no production. Crypto and TLS are unaudited. What follows is what the project says it ran, and what it did not.</p>
+    <div class="split">
+      <div class="panel panel-can">
+        <h3>Tested</h3>
+        <ul class="ticks">
+          <li><strong>Sandbox:</strong> 60 ways out were tried, with and without the layer of a blood cell, as root and as an ordinary user, on one computer with Linux 6.18: reading secrets, writing outside, reaching the network and other programs, getting powers. None worked. Up to 19 of them don't work outside the sandbox on that computer either, so they show little. None of 22 ways to change a project that is read-only worked either. This is a test, not a proof.</li>
+          <li><strong>Agent:</strong> 193 tests in all three interfaces against a stand-in service. 34 of them are about blood cells. Also 320 small projects with random changes, where the project was afterwards the same as if the cell had worked in it directly.</li>
+          <li><strong>The screen:</strong> 20 tests at a terminal, 13 more line by line, and 11 of the part behind the screen. It was looked at in one terminal program only, xterm.js.</li>
+          <li><strong><code>claude</code> and <code>codex</code>:</strong> 41 tests with the real programs, against the stand-in service and with a made-up key.</li>
+          <li><strong>ARM:</strong> the sandbox, agent, terminal, <code>claude</code> and <code>codex</code> tests also ran on an ARM computer at GitHub, with nothing wrong.</li>
+          <li><strong>Token counts:</strong> 12,663 texts with 4.2 million tokens, all counted the same as by OpenAI's own tiktoken.</li>
+          <li><strong>Pasting pictures:</strong> with a real clipboard on X11. For Wayland and Windows only with stand-ins for their programs.</li>
+          <li><strong>With a real model:</strong> a first short test on 2027-01-01, with one open model over a service, on one Ubuntu computer, each task once, in a small made-up project. It found and fixed a bug in 23 seconds. For three independent modules it started three blood cells by itself, and their tests passed after 2 minutes. It kept a note about the project and used it in the next run. This shows that the parts work together, not how good they are at larger work.</li>
+
+        </ul>
+      </div>
+      <div class="panel panel-cant">
+        <h3>Not tested</h3>
+        <ul class="crosses">
+          <li>With a real model: a Claude or ChatGPT plan, <code>init</code>, long conversations with their handover, and the full screen.</li>
+          <li>The search services, whose formats were taken from published code.</li>
+          <li>Whether it does better work than other agents.</li>
+
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div class="footer-brand">
+      <a class="brand" href="#top"><svg class="drop" viewBox="0 0 24 32" width="18" height="24" aria-hidden="true"><path d="M12 1C12 1 2 13 2 20a10 10 0 0 0 20 0C22 13 12 1 12 1z"/></svg><span>BloodBank</span></a>
+      <p>An agent for your terminal, written in Blood.</p>
+    </div>
+    <nav class="footer-nav" aria-label="More">
+      <a href="https://github.com/ngmisl/bloodbank">GitHub</a>
+      <a href="https://ngmisl.github.io/awesome-blood/">Awesome Blood</a>
+      <a href="llms.txt">llms.txt</a>
+      <a href="index.md">index.md</a>
+      <a href="ai-agent-instructions.md">ai-agent-instructions.md</a>
+    </nav>
+    <p class="footer-fine">Licence <a href="https://github.com/ngmisl/bloodbank/blob/main/LICENSE">MITNC-1.0</a>. Facts and numbers from the project README. Parts from others are in <a href="https://github.com/ngmisl/bloodbank/blob/main/THIRD_PARTY.md">THIRD_PARTY.md</a>. Blood is pre-alpha and unaudited; nothing here is production ready, and the sandbox tests are a test, not a proof.</p>
+  </div>
+</footer>
+<script src="wasm.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+Package {
+    name: "wasm"
+    version: "0.1.0"
+    entry: "wasm.main"
+    deps: [Dep { name: "core", source: .Path { path: "../core" } }]
+    ffi: Ffi { symbols: ["bb_brief", "bb_cage", "bb_cells_init", "bb_cells_step"] }
+}

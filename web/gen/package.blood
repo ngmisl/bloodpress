@@ -1,0 +1,6 @@
+Package {
+    name: "gen"
+    version: "0.1.0"
+    entry: "gen.main"
+    deps: [Dep { name: "core", source: .Path { path: "../core" } }]
+}

@@ -1,0 +1,170 @@
+namespace core
+
+// A small illustration of what `bloodbank brief` does to command output:
+// short output stays as it is, long output is cut to the lines that show
+// failures and the last few lines, and repeated lines collapse to one.
+
+pub struct Brief {
+    pub out: str,
+    pub kept: u64,
+    pub total: u64,
+    pub changed: bool,
+}
+
+pub fn ascii_lower(s: str) -> str {
+    let b = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i < s.len() {
+        let c = s.byte(i)
+        b.push_byte(if c >= 65u8 && c <= 90u8 { c + 32u8 } else { c })
+        i += 1
+    }
+    b.into_str() ?? ""
+}
+
+pub fn failure_words() -> Vec<str> {
+    let v = Vec.new<str>()
+    v.push("error")
+    v.push("fail")
+    v.push("panic")
+    v.push("traceback")
+    v.push("assert")
+    v.push("not ok")
+    v.push("bad")
+    v.push("wrong")
+    v.push("exception")
+    v.push("fatal")
+    v
+}
+
+pub fn is_failure(lower: str) -> bool {
+    for w in failure_words() {
+        if lower.contains(w) { return true }
+    }
+    false
+}
+
+/// Cut a long line to `max` bytes at a character boundary, with an ellipsis.
+pub fn cut(s: str, max: u64) -> str {
+    if s.len() <= max { return s.clone() }
+    let n = s.floor_char_boundary(max)
+    let b = std.bytes.Bytes.new()
+    b.push_str(s[0..n])
+    b.push_str("…")
+    b.into_str() ?? ""
+}
+
+pub fn brief(input: str) -> Brief {
+    let raw = input.lines()
+    let lines = Vec.new<str>()
+    for l in raw {
+        let t = l.trim()
+        if !t.is_empty() { lines.push(t.clone()) }
+    }
+    let total = lines.len()
+    if total == 0 {
+        return Brief { out: "", kept: 0u64, total: 0u64, changed: false }
+    }
+    if total <= 12u64 && input.len() <= 400u64 {
+        return Brief { out: input.clone(), kept: total, total: total, changed: false }
+    }
+
+    let order = Vec.new<str>()
+    let counts = Map.new<str, u64>()
+    for l in lines {
+        if is_failure(ascii_lower(l)) {
+            match counts.lookup(l) {
+                .Some(n) => { counts.insert(l.clone(), n + 1u64) }
+                .None => {
+                    counts.insert(l.clone(), 1u64)
+                    order.push(l.clone())
+                }
+            }
+        }
+    }
+
+    let out = std.bytes.Bytes.new()
+    let kept = Vec.new<str>()
+    let shown: u64 = 40u64
+    let i: u64 = 0
+    for l in order {
+        if i < shown {
+            let c = counts.get(l) ?? 1u64
+            let line = cut(l, 160u64)
+            out.push_str(line)
+            if c > 1u64 {
+                out.push_str("  (×")
+                out.push_u64(c)
+                out.push_str(")")
+            }
+            out.push_str("\n")
+            kept.push(l.clone())
+        }
+        i += 1u64
+    }
+    if order.len() > shown {
+        out.push_str("… and ")
+        out.push_u64(order.len() - shown)
+        out.push_str(" more failing lines\n")
+    }
+
+    // The last three non-empty lines: these usually carry the summary.
+    let from = if total > 3u64 { total - 3u64 } else { 0u64 }
+    let j: u64 = 0
+    let tail_n: u64 = 0
+    for l in lines {
+        let low = ascii_lower(l)
+        if j >= from && !counts.contains(l) && !low.starts_with("ok") {
+            if tail_n == 0u64 && order.len() > 0u64 { out.push_str("\n") }
+            out.push_str(cut(l, 160u64))
+            out.push_str("\n")
+            tail_n += 1u64
+        }
+        j += 1u64
+    }
+
+    let res = out.into_str() ?? ""
+    Brief { out: res, kept: kept.len() + tail_n, total: total, changed: true }
+}
+
+test "t brief short" {
+    let s = "ok | 1\nok | 2\nall 4 tests pass\n"
+    let b = brief(s)
+    assert !b.changed
+    assert b.out == s
+}
+
+test "t brief failures" {
+    let s = "ok | 1\nok | 2\nok | 3\nok | 4\nok | 5\nBAD 0.50 at 0.21: 0.60\nok | 6\nok | 7\nok | 8\nok | 9\nok | 10\nok | 11\n2 of 12 wrong\n"
+    let b = brief(s)
+    assert b.changed
+    assert b.out.contains("BAD 0.50 at 0.21: 0.60")
+    assert b.out.contains("2 of 12 wrong")
+    assert !b.out.contains("ok | 6")
+    assert b.total == 13u64
+    assert b.kept == 2u64
+}
+
+test "t brief repeats" {
+    let lines = Vec.new<str>()
+    for i in 0..20u64 { lines.push("ok | line ${i}") }
+    lines.push("error[E0425]: cannot find value `x`")
+    lines.push("error[E0425]: cannot find value `x`")
+    lines.push("error[E0425]: cannot find value `x`")
+    for i in 0..5u64 { lines.push("ok | more ${i}") }
+    lines.push("test result: FAILED. 3 passed; 1 failed")
+    let joined = std.text.join(lines, "\n")
+    let b = brief(joined)
+    assert b.out.contains("(×3)")
+    assert b.out.contains("test result: FAILED")
+    assert b.kept == 2u64
+}
+
+test "t cut utf8" {
+    let b = Brief { out: "", kept: 0u64, total: 0u64, changed: false }
+    assert b.total == 0u64
+    let s = "héllo wörld"
+    let c = cut(s, 3u64)
+    assert c.len() <= 6u64
+    assert c.starts_with("h")
+}

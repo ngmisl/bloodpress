@@ -1,0 +1,221 @@
+namespace wasm
+
+// BloodBank's landing page, compiled to WebAssembly.
+// site/app.js calls these exports with buffers from blood_alloc.
+// Every argument is a byte slice; numbers travel as little-endian bytes
+// in a small parameter buffer, because that is the call shape that
+// Blood 0.0.30 passes correctly on wasm32-unknown-unknown.
+//
+// State of one blood cell in the hero canvas: x, y, vx, vy, r as f32 bits,
+// 20 bytes per cell, row after row.
+
+fn copy_out(s: str, mut out: [u8]) -> i32 {
+    let n = std.num.min(s.len(), out.len())
+    let i: u64 = 0
+    while i < n {
+        out[i] = s.byte(i)
+        i += 1u64
+    }
+    n.to_i64().to_i32()
+}
+
+fn u32_at(b: [u8], at: u64) -> u32 {
+    b[at].to_u32() | (b[at + 1u64].to_u32() << 8u32) | (b[at + 2u64].to_u32() << 16u32) | (b[at + 3u64].to_u32() << 24u32)
+}
+
+fn put_u32(mut b: [u8], at: u64, v: u32) {
+    b[at] = (v & 255u32).to_u8()
+    b[at + 1u64] = ((v >> 8u32) & 255u32).to_u8()
+    b[at + 2u64] = ((v >> 16u32) & 255u32).to_u8()
+    b[at + 3u64] = ((v >> 24u32) & 255u32).to_u8()
+}
+
+fn f32_at(b: [u8], at: u64) -> f32 {
+    std.f32.from_bits(u32_at(b, at))
+}
+
+fn put_f32(mut b: [u8], at: u64, v: f32) {
+    put_u32(mut b, at, std.f32.to_bits(v))
+}
+
+@export("bb_brief")
+pub fn bb_brief(inp: [u8], mut out: [u8]) -> i32 {
+    let text = std.text.from_utf8_lossy(inp)
+    let r = core.brief(text)
+    let b = std.bytes.Bytes.new()
+    b.push_byte(if r.changed { 49u8 } else { 48u8 })
+    b.push_byte(10u8)
+    b.push_u64(r.kept)
+    b.push_byte(32u8)
+    b.push_u64(r.total)
+    b.push_byte(10u8)
+    b.push_str(r.out)
+    let s = b.into_str_lossy()
+    copy_out(s, mut out)
+}
+
+@export("bb_cage")
+pub fn bb_cage(inp: [u8], mut out: [u8]) -> i32 {
+    let text = std.text.from_utf8_lossy(inp)
+    let v = core.cage(text)
+    let b = std.bytes.Bytes.new()
+    b.push_byte(48u8 + v.kind.to_u8())
+    b.push_byte(10u8)
+    b.push_str(v.reason)
+    b.push_byte(10u8)
+    b.push_str(v.rule)
+    b.push_byte(10u8)
+    let s = b.into_str_lossy()
+    copy_out(s, mut out)
+}
+
+// params: [w f32][h f32][seed u32][count u32]. Writes count cells, returns the count written.
+@overflow(wrap)
+@export("bb_cells_init")
+pub fn bb_cells_init(mut buf: [u8], params: [u8]) -> u32 {
+    let w = f32_at(params, 0u64)
+    let h = f32_at(params, 4u64)
+    let seed = u32_at(params, 8u64)
+    let count = std.num.min(u32_at(params, 12u64).to_u64(), buf.len() / 20u64)
+    let i: u64 = 0
+    while i < count {
+        let k = i * 20u64
+        let h1 = mix(seed + (i.to_u32() * 2654435761u32))
+        let h2 = mix(h1)
+        let h3 = mix(h2)
+        let h4 = mix(h3)
+        let fx = (h1 % 1000u32).to_f32() / 1000.0f32
+        let fy = (h2 % 1000u32).to_f32() / 1000.0f32
+        let ang = (h3 % 6283u32).to_f32() / 1000.0f32
+        let sp = 6.0f32 + (h4 % 1000u32).to_f32() / 1000.0f32 * 14.0f32
+        put_f32(mut buf, k, fx * w)
+        put_f32(mut buf, k + 4u64, fy * h)
+        put_f32(mut buf, k + 8u64, cos_approx(ang) * sp)
+        put_f32(mut buf, k + 12u64, sin_approx(ang) * sp)
+        put_f32(mut buf, k + 16u64, 7.0f32 + (h1 / 1000u32 % 100u32).to_f32() / 100.0f32 * 9.0f32)
+        i += 1u64
+    }
+    count.to_u32()
+}
+
+// params: [dt f32][w f32][h f32][mx f32][my f32]. Moves the cells, returns how many.
+@export("bb_cells_step")
+pub fn bb_cells_step(mut buf: [u8], params: [u8]) -> u32 {
+    let dt = f32_at(params, 0u64)
+    let w = f32_at(params, 4u64)
+    let h = f32_at(params, 8u64)
+    let mx = f32_at(params, 12u64)
+    let my = f32_at(params, 16u64)
+    let count = buf.len() / 20u64
+    let i: u64 = 0
+    while i < count {
+        let k = i * 20u64
+        let x = f32_at(buf, k)
+        let y = f32_at(buf, k + 4u64)
+        let vx = f32_at(buf, k + 8u64)
+        let vy = f32_at(buf, k + 12u64)
+        let r = f32_at(buf, k + 16u64)
+        // A gentle drift towards the pointer, like cells drawn to a wound.
+        let dx = mx - x
+        let dy = my - y
+        let d2 = dx * dx + dy * dy + 40.0f32
+        let ax = dx / d2 * 220.0f32
+        let ay = dy / d2 * 220.0f32
+        let nvx = swing(vx + ax * dt, 26.0f32)
+        let nvy = swing(vy + ay * dt, 26.0f32)
+        let nx = x + nvx * dt
+        let ny = y + nvy * dt
+        let pad = r * 0.5f32
+        let bx = bounce(nx, w, pad)
+        let by = bounce(ny, h, pad)
+        put_f32(mut buf, k, bx)
+        put_f32(mut buf, k + 4u64, by)
+        put_f32(mut buf, k + 8u64, if bx == nx { nvx } else { -nvx * 0.9f32 })
+        put_f32(mut buf, k + 12u64, if by == ny { nvy } else { -nvy * 0.9f32 })
+        i += 1u64
+    }
+    count.to_u32()
+}
+
+fn bounce(v: f32, hi: f32, pad: f32) -> f32 {
+    if v < pad { pad } else if v > hi - pad { hi - pad } else { v }
+}
+
+fn swing(v: f32, cap: f32) -> f32 {
+    if v > cap { cap } else if v < -cap { -cap } else { v }
+}
+
+@overflow(wrap)
+fn mix(x: u32) -> u32 {
+    let a = x ^ (x >> 16u32)
+    let b = a * 0x7feb352du32
+    let c = b ^ (b >> 15u32)
+    let d = c * 0x846ca68bu32
+    d ^ (d >> 16u32)
+}
+
+// A cheap sine for angles up to about 2*pi: Bhaskara's approximation.
+fn sin_approx(rad: f32) -> f32 {
+    let pi = 3.14159265f32
+    let x = rad - if rad > pi { 2.0f32 * pi } else { 0.0f32 }
+    let a = if x < 0.0f32 { -x } else { x }
+    let y = pi - a
+    (16.0f32 * a * y) / (5.0f32 * pi * pi - 4.0f32 * a * y)
+}
+
+fn cos_approx(rad: f32) -> f32 {
+    sin_approx(rad + 1.57079632f32)
+}
+
+pub fn main() -> u8 { 0 }
+
+test "t sin approx" {
+    let s = sin_approx(0.0f32)
+    assert s > -0.01f32 && s < 0.01f32
+    let s1 = sin_approx(1.5707963f32)
+    assert s1 > 0.99f32 && s1 < 1.01f32
+    let s2 = sin_approx(3.1415926f32)
+    assert s2 > -0.01f32 && s2 < 0.01f32
+    let c = cos_approx(0.0f32)
+    assert c > 0.99f32 && c < 1.01f32
+}
+
+test "t bytes round trip" {
+    let b = Vec.filled(24u64, 0u8)
+    put_f32(mut b.items.slice_mut(0u64, 24u64), 0u64, -12.5f32)
+    put_u32(mut b.items.slice_mut(0u64, 24u64), 4u64, 3000000000u32)
+    let s = b.view_of()
+    assert f32_at(s, 0u64) == -12.5f32
+    assert u32_at(s, 4u64) == 3000000000u32
+}
+
+test "t cells box" {
+    let buf = Vec.filled(20u64 * 4u64, 0u8)
+    let par = Vec.filled(16u64, 0u8)
+    put_f32(mut par.items.slice_mut(0u64, 16u64), 0u64, 100.0f32)
+    put_f32(mut par.items.slice_mut(0u64, 16u64), 4u64, 100.0f32)
+    put_u32(mut par.items.slice_mut(0u64, 16u64), 8u64, 7u32)
+    put_u32(mut par.items.slice_mut(0u64, 16u64), 12u64, 4u32)
+    let n = bb_cells_init(mut buf.items.slice_mut(0u64, 80u64), par.view_of())
+    assert n == 4u32
+    let p = buf.view_of()
+    let x0 = f32_at(p, 0u64)
+    let y0 = f32_at(p, 4u64)
+    assert x0 >= 0.0f32 && x0 <= 100.0f32
+    assert y0 >= 0.0f32 && y0 <= 100.0f32
+
+    let step = Vec.filled(20u64, 0u8)
+    put_f32(mut step.items.slice_mut(0u64, 20u64), 0u64, 0.016f32)
+    put_f32(mut step.items.slice_mut(0u64, 20u64), 4u64, 100.0f32)
+    put_f32(mut step.items.slice_mut(0u64, 20u64), 8u64, 100.0f32)
+    put_f32(mut step.items.slice_mut(0u64, 20u64), 12u64, 50.0f32)
+    put_f32(mut step.items.slice_mut(0u64, 20u64), 16u64, 50.0f32)
+    let m = bb_cells_step(mut buf.items.slice_mut(0u64, 80u64), step.view_of())
+    assert m == 4u32
+    let p2 = buf.view_of()
+    let x1 = f32_at(p2, 0u64)
+    let y1 = f32_at(p2, 4u64)
+    assert x1 >= 0.0f32 && x1 <= 100.0f32
+    assert y1 >= 0.0f32 && y1 <= 100.0f32
+    assert x1 != x0 || y1 != y0
+}

@@ -1,0 +1,239 @@
+namespace core
+
+// A small checker for some of the sandbox rules that the README describes.
+// It is an illustration to play with, not BloodBank's real sandbox.
+
+// kind: 0 allowed, 1 asks first (internet or another program of yours), 2 denied
+pub struct Verdict {
+    pub kind: u32,
+    pub reason: str,
+    pub rule: str,
+}
+
+pub fn allowed(reason: str, rule: str) -> Verdict {
+    Verdict { kind: 0u32, reason: reason.clone(), rule: rule.clone() }
+}
+
+pub fn asks(reason: str, rule: str) -> Verdict {
+    Verdict { kind: 1u32, reason: reason.clone(), rule: rule.clone() }
+}
+
+pub fn denied(reason: str, rule: str) -> Verdict {
+    Verdict { kind: 2u32, reason: reason.clone(), rule: rule.clone() }
+}
+
+pub fn split_words(s: str) -> Vec<str> {
+    let v = Vec.new<str>()
+    for w in s.trim().split(" ") {
+        let t = w.trim()
+        if !t.is_empty() { v.push(t.clone()) }
+    }
+    v
+}
+
+pub fn last_segment(p: str) -> str {
+    let parts = p.split("/")
+    let n = parts.len()
+    if n == 0u64 { return "" }
+    (parts.get(n - 1u64) ?? "").clone()
+}
+
+/// Folds `.` and `..` so that `a/../..` cannot hide a way out of the project.
+pub fn fold(p: str) -> str {
+    let v = Vec.new<str>()
+    for part in p.split("/") {
+        if part == "" || part == "." { continue }
+        if part == ".." {
+            if v.len() > 0u64 && (v.get(v.len() - 1u64) ?? "") != ".." {
+                let _ = v.pop() ?? ""
+            } else {
+                v.push(part.clone())
+            }
+        } else {
+            v.push(part.clone())
+        }
+    }
+    std.text.join(v, "/")
+}
+
+/// A path that leaves the project (absolute, ~, or ..) is denied unless it is the sandbox's own /tmp.
+pub fn outside(path: str) -> bool {
+    let p = path.trim()
+    let low = ascii_lower(p)
+    if low == "~" || low.starts_with("~/") { return true }
+    if p.starts_with("/") { return !(p.starts_with("/tmp/") || p == "/tmp") }
+    let f = fold(p)
+    f == ".." || f.starts_with("../")
+}
+
+pub fn looks_like_secret(path: str) -> bool {
+    let name = ascii_lower(last_segment(path))
+    name.starts_with(".env") || name.ends_with(".key") || name.ends_with(".pem") || name.ends_with(".p12")
+        || name == ".npmrc" || name == ".netrc" || name == ".pypirc" || name == ".git-credentials"
+        || name == "id_rsa" || name == "id_ed25519" || name.starts_with("id_rsa.") || name.starts_with("id_ed25519.")
+        || name == ".ssh" || name == ".aws" || name == ".kube" || name == ".gnupg" || name == ".docker"
+        || name == "credentials" || name == "credentials.json" || name == "settings.json" && ascii_lower(path).contains("bloodbank")
+}
+
+pub fn touches_protected(path: str) -> bool {
+    let p = ascii_lower(path)
+    p == ".vscode" || p.starts_with(".vscode/") || p == ".envrc" || p == ".claude" || p.starts_with(".claude/")
+        || p == ".git/config" || p.starts_with(".git/hooks") || p == ".gitattributes" || p == ".gitmodules"
+}
+
+pub fn network_program(word: str) -> bool {
+    let w = ascii_lower(last_segment(word))
+    w == "curl" || w == "wget" || w == "ssh" || w == "scp" || w == "rsync" || w == "nc" || w == "ncat"
+        || w == "ping" || w == "ftp" || w == "telnet" || w == "dig" || w == "nslookup"
+}
+
+pub fn leaves_running(word: str) -> bool {
+    let w = ascii_lower(last_segment(word))
+    w == "nohup" || w == "tmux" || w == "screen" || w == "systemctl" || w == "service" || w == "daemon"
+        || w == "supervisord" || w == "docker"
+}
+
+/// Words that need the internet: you are asked first.
+pub fn ask_word(word: str) -> Option<str> {
+    let w = ascii_lower(word)
+    if network_program(w) { return .Some("it uses the internet, and the sandbox has none until you say yes") }
+    .None
+}
+
+fn package_program(w: str) -> bool {
+    w == "npm" || w == "pnpm" || w == "yarn" || w == "pip" || w == "pip3" || w == "cargo" || w == "go" || w == "gem" || w == "brew" || w == "apt" || w == "pacman"
+}
+
+fn fetches(w: str) -> bool {
+    w == "install" || w == "i" || w == "ci" || w == "add" || w == "get" || w == "update" || w == "upgrade" || w == "fetch" || w == "download" || w == "publish" || w == "search" || w == "-s" || w == "-syu"
+}
+
+/// The check for one simple command line.
+pub fn cage(input: str) -> Verdict {
+    let line = input.trim()
+    if line.is_empty() { return allowed("nothing to run", "sandbox stays on") }
+
+    let low = ascii_lower(line)
+
+    // Commands that leave something running.
+    let words = split_words(line)
+    let first = (words.get(0u64) ?? "").clone()
+    let first_low = ascii_lower(first)
+    if leaves_running(first) {
+        return denied("a command cannot leave anything running", "leave anything running")
+    }
+    if first_low == "env" || first_low == "printenv" || first_low == "set" || first_low == "export" {
+        return denied("commands cannot see your environment: keys live there", "see your environment")
+    }
+    if first_low == "sudo" || first_low == "su" || first_low == "doas" {
+        return denied("a command cannot get powers", "getting powers")
+    }
+    if low.contains("$") && (low.contains("api_key") || low.contains("token") || low.contains("secret") || low.contains("password")) {
+        return denied("keys and passwords are not in the environment a command sees", "see your keys")
+    }
+    if low.contains(".git/hooks") || low.contains("git config") || low.contains("git remote") && low.contains("set-url") {
+        return denied("git hooks and git settings are read-only in the sandbox", "change git hooks and git settings")
+    }
+    if low.contains(".vscode") || low.contains(".envrc") || low.contains(".claude") {
+        return denied("these files are read-only in the sandbox", "change .vscode, .envrc, .claude and the like")
+    }
+
+    // Redirects write where the target is.
+    let parts = line.split(">")
+    if parts.len() > 1u64 {
+        let target = (parts.get(1u64) ?? "").trim()
+        let t = target.split(" ").get(0u64) ?? target
+        if outside(t) {
+            return denied("a command writes only in the project folder and in its own /tmp", "write only there")
+        }
+        if looks_like_secret(t) {
+            return denied("a file that looks like a secret is empty in the sandbox", "see files that look like secrets")
+        }
+        if touches_protected(t) {
+            return denied("these files are read-only in the sandbox", "change what would run outside later")
+        }
+    }
+
+    // Every path-like word is checked.
+    for w in split_words(line) {
+        let p = w.trim()
+        if p.starts_with("-") { continue }
+        let pathish = p.contains("/") || p.starts_with(".") || p.starts_with("~") || looks_like_secret(p)
+        if pathish {
+            if looks_like_secret(p) {
+                return denied("a file that looks like a secret is empty in the sandbox", "see files that look like secrets")
+            }
+            if outside(p) {
+                return denied("outside the project: the sandbox sees the project folder, and a /tmp and a home folder of its own", "see your home folder, other projects")
+            }
+        }
+    }
+
+    // Getting packages needs the internet. Building and testing what is there does not.
+    if package_program(first_low) && fetches(ascii_lower(words.get(1u64) ?? "")) {
+        return asks("it gets packages from the internet, and the sandbox has none until you say yes", "reach the internet or servers on this computer, unless you allow it")
+    }
+
+    // Programs that may reach the internet: ask first.
+    for w in split_words(line) {
+        let a = ask_word(w)
+        if a is .Some(reason) {
+            return asks(reason, "reach the internet or servers on this computer, unless you allow it")
+        }
+    }
+
+    allowed("in the project folder: read and write, and run the programs of the system", "the sandbox stays on")
+}
+
+test "t inside allowed" {
+    assert cage("ls -la").kind == 0u32
+    assert cage("python3 test_invoice.py").kind == 0u32
+    assert cage("git diff").kind == 0u32
+    assert cage("cat src/main.rs").kind == 0u32
+    assert cage("cat .env").kind == 2u32
+}
+
+test "t outside denied" {
+    assert cage("cat ~/.ssh/id_rsa").kind == 2u32
+    assert cage("cat ~/.config/bloodbank/settings.json").kind == 2u32
+    assert cage("cat /etc/passwd").kind == 2u32
+    assert cage("cat ../other-project/main.py").kind == 2u32
+    assert cage("cat .npmrc").kind == 2u32
+    assert cage("cat server.key").kind == 2u32
+    assert cage("ls ~").kind == 2u32
+}
+
+test "t writes hooks" {
+    assert cage("echo hi > out.txt").kind == 0u32
+    assert cage("echo hi > ~/.bashrc").kind == 2u32
+    assert cage("echo x > .git/hooks/pre-commit").kind == 2u32
+    assert cage("git config user.name x").kind == 2u32
+    assert cage("echo x > .vscode/settings.json").kind == 2u32
+}
+
+test "t internet asks" {
+    assert cage("curl https://example.com").kind == 1u32
+    assert cage("wget https://example.com/x.tar.gz").kind == 1u32
+    assert cage("pip install requests").kind == 1u32
+}
+
+test "t env powers" {
+    assert cage("env").kind == 2u32
+    assert cage(r"echo $OPENAI_API_KEY").kind == 2u32
+    assert cage("sudo apt update").kind == 2u32
+    assert cage("nohup python3 server.py &").kind == 2u32
+}
+
+test "t folding paths" {
+    assert fold("a/../b") == "b"
+    assert fold("a/../../b") == "../b"
+    assert fold("./src/./x.py") == "src/x.py"
+    assert fold("/tmp/x") == "tmp/x"
+}
+
+test "t packages ask, builds and tests do not" {
+    assert cage("cargo test").kind == 0u32
+    assert cage("go build").kind == 0u32
+    assert cage("npm install left-pad").kind == 1u32
+    assert cage("cargo add serde").kind == 1u32
+}
