@@ -83,7 +83,7 @@ A `##` heading begins a section. `## Text {#my-id}` sets its id.
 | Several pictures side by side | several of them in one paragraph |
 | Smaller pictures for browsers | put `photo.webp` beside `photo.png` |
 | Ticks and crosses | `- [x] yes` and `- [ ] no` |
-| Table | `\| a \| b \|` as usual. `--:` sets a column to the right, `\\|` is a bar in a cell |
+| Table | as usual in Markdown. `--:` sets a column to the right. A bar inside a cell needs a backslash before it |
 | Code with colours | the language behind the backticks |
 | Command with a copy button | the word `copy` behind the language: `` ```sh copy `` |
 
