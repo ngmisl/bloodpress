@@ -3,6 +3,8 @@
 A static site generator, written in [Blood](https://github.com/anomalyco/blood). A folder of Markdown goes in, a
 website comes out: HTML, a Markdown twin of every page, `llms.txt`, `robots.txt` and `sitemap.xml`.
 
+The guide, made with bloodpress itself: **https://ngmisl.github.io/bloodpress/**
+
 **This is pre-alpha.** Blood is pre-alpha too, and not audited. Use it for experiments, and look at what comes out.
 
 - A site is content files only: settings, pages, pictures. No code, unless you bring some.

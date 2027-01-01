@@ -1,7 +1,7 @@
 # The site of bloodpress itself. It is an example too: everything on it comes from this folder.
 title = "bloodpress"
 tagline = "A folder of Markdown goes in, a website comes out."
-# Where it is meant to be. It is not published yet.
+# Where it is published.
 address = "https://ngmisl.github.io/bloodpress/"
 description = "A static site generator written in Blood. A folder of Markdown goes in, a website comes out: HTML, a Markdown twin of every page, llms.txt and a sitemap. Pre-alpha."
 language = "en"
