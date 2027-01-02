@@ -238,6 +238,16 @@ test "one Arabic page, paragraph, item and cell on an English site" {
     assert page_of("# عنوان\n").contains("<h1 class=\"title\" dir=\"rtl\">عنوان</h1>")
 }
 
+test "a row of buttons goes like its page, and each button like its words" {
+    let row = "::: hero\n# عنوان\n\n[ابدأ](#s) [Install BloodBank now](#s) [C++](#s \"Why\") [**نصوص** hi](#s)\n:::\n\n## S {#s}\n"
+    let src = source(SITE, [
+        ("index.md", "+++\ntitle = \"P\"\nlanguage = \"ar\"\n+++\n$row"),
+        ("en.md", "+++\ntitle = \"P\"\nlanguage = \"en\"\n+++\n$row"),
+    ], [])
+    assert output(src, "index.html").contains("<p class=\"actions\"><a href=\"#s\">ابدأ</a> <a dir=\"ltr\" href=\"#s\">Install BloodBank now</a> <a dir=\"ltr\" href=\"#s\" title=\"Why\">C++</a> <a href=\"#s\"><strong>نصوص</strong> hi</a></p>")
+    assert output(src, "en.html").contains("<p class=\"actions\"><a dir=\"rtl\" href=\"#s\">ابدأ</a> <a href=\"#s\">Install BloodBank now</a> <a href=\"#s\" title=\"Why\">C++</a> <a dir=\"rtl\" href=\"#s\"><strong>نصوص</strong> hi</a></p>")
+}
+
 test "other scripts, accents and emoji" {
     let html = page_of("## Über “Größe” — 日本語 😀\n\nCafé 😀 — naïve\n\n### E\u{301}t\u{e9}\n")
     assert html.contains("id=\"über-größe-日本語\"")

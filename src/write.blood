@@ -1,5 +1,6 @@
 /// Writes a finished site. It is built beside the old one and then takes its place in one step, so there is
-/// always a whole site in the output folder, the old one or the new one.
+/// always a whole site in the output folder, the old one or the new one. Only where the file system can't do
+/// that, the files take their places one after the other.
 namespace bloodpress
 
 /// The list of files that bloodpress wrote. A folder is only replaced if it holds nothing else.
@@ -44,10 +45,61 @@ pub fn write_site(site: str, out: str, made: Made, mut problems: Vec<Problem>) n
     write_new(fresh, LIST, "${std.text.join(list, "\n")}\n", mut folders)?
     for f in folders.items_view() { sync_folder("$fresh/$f")? }
     sync_folder(fresh)?
-    if there { std.sys.Fs.exchange(fresh, whole)? } else { std.sys.Fs.rename(fresh, whole)? }
+    if !there { std.sys.Fs.rename(fresh, whole)? } else if !exchanged(fresh, whole)? { replace_files(fresh, whole, list, folders)? }
     sync_folder(folder_of(whole))?
     // After the exchange, this is the old site.
     std.sys.Fs.remove_tree(fresh)?
+}
+
+/// Whether the two folders changed places. If the file system can't do that, both are as they were: in a layer
+/// over another folder (overlayfs, as in containers and in the cells of agents), and on some network drives.
+fn exchanged(fresh: str, whole: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    try { std.sys.Fs.exchange(fresh, whole)?; true } catch {
+        std.sys.IoError { kind: .Invalid, .. } => false
+        std.sys.IoError { kind: .Other { code }, .. } if code == std.os.EXDEV || code == std.os.ENOSYS || code == std.os.ENOTSUP => false
+        _ => ?
+    }
+}
+
+/// Moves the files of `fresh` into `whole`, one by one. Every file is whole at any time, but somebody who looks in
+/// between sees old and new ones. If this is cut off, the next build finishes it: `LIST` names the files of both
+/// sites until the last one is in its place.
+fn replace_files(fresh: str, whole: str, list: Vec<str>, folders: Set<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let old: Vec<str> = []
+    let old_folders: Vec<str> = []
+    all_below(whole, "", mut old, mut old_folders)?
+    let stays: Set<str> = []
+    for path in list { stays.insert(path.clone()) }
+    let both = list.clone()
+    for path in old { if path != LIST && !stays.contains(path) { both.push(path.clone()) } }
+    let none: Set<str> = []
+    write_new(fresh, "$LIST-both", "${std.text.join(both, "\n")}\n", mut none)?
+    std.sys.Fs.rename("$fresh/$LIST-both", "$whole/$LIST")?
+    sync_folder(whole)?
+
+    // First what is gone, because a folder can have the name of an old file, and the other way round.
+    for path in old { if path != LIST && !stays.contains(path) { std.sys.Fs.remove("$whole/$path")? } }
+    for f in old_folders { if !folders.contains(f) { std.sys.Fs.remove("$whole/$f")? } }
+    // On the disk before the new name is, or a power loss could leave both.
+    for f in old_folders { if folders.contains(f) { sync_folder("$whole/$f")? } }
+    sync_folder(whole)?
+    for f in folders.items_view() { std.sys.Fs.make_dir_all("$whole/$f")? }
+    for path in list { std.sys.Fs.rename("$fresh/$path", "$whole/$path")? }
+    for f in folders.items_view() { sync_folder("$whole/$f")? }
+    sync_folder(whole)?
+    std.sys.Fs.rename("$fresh/$LIST", "$whole/$LIST")?
+    sync_folder(whole)?
+}
+
+/// The files below a folder, and its folders, each one behind those inside it.
+fn all_below(root: str, below: str, mut files: Vec<str>, mut folders: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for e in std.sys.Fs.list("$root/$below")? {
+        let path = "$below${e.name}"
+        if e.kind == .Dir {
+            all_below(root, "$path/", mut files, mut folders)?
+            folders.push(path)
+        } else { files.push(path) }
+    }
 }
 
 /// For a build that has failed already: its own error is the one to report. What can't be removed now, the next

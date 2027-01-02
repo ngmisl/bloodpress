@@ -227,7 +227,7 @@ A page without a hero gets a plain one, with its title and its description.
 
 ## Other languages {#languages}
 
-Set `language` in `site.toml`, or on top of a single page. Arabic, Hebrew, Persian, Urdu and others make the whole page read from right to left. A paragraph that reads the other way than its page is turned by itself:
+Set `language` in `site.toml`, or on top of a single page. Arabic, Hebrew, Persian, Urdu and others make the whole page read from right to left. A paragraph, or a button, that reads the other way than its page is turned by itself:
 
 ```markdown
 هذه الفقرة مكتوبة بالعربية، وتُقرأ من اليمين إلى اليسار.

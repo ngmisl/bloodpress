@@ -31,6 +31,10 @@ pub struct Picture {
     pub caption: str
 }
 
+/// Where a link stands in `Line.html`, right behind its `<a`, and how many letters of each direction it has.
+@derive(Copy)
+pub struct LinkAt { at: u64, rtl: u64, ltr: u64 }
+
 pub struct Line {
     pub html: std.bytes.Bytes
     pub plain: std.bytes.Bytes
@@ -40,6 +44,8 @@ pub struct Line {
     pub pictures: Vec<Picture>
     pub only_pictures: bool
     pub only_links: bool
+    /// The links that are written, in their order.
+    pub links: Vec<LinkAt>
     /// Inside a link, and whether it is written or only its text, because its address was refused.
     priv in_link: bool
     priv linked: bool
@@ -53,7 +59,7 @@ pub fn press_line(
 ) -> Line {
     let l = Line {
         html: std.bytes.Bytes.with_capacity(text.len() + 64), plain: std.bytes.Bytes.new(), rtl: 0, ltr: 0, pictures: [],
-        only_pictures: true, only_links: true, in_link: false, linked: false, in_picture: false,
+        only_pictures: true, only_links: true, links: [], in_link: false, linked: false, in_picture: false,
         picture: Picture { to: "", alt: "", caption: "" },
     }
     if cell {
@@ -81,15 +87,32 @@ pub fn press_text(text: str, spot: Spot, shelf: Shelf, mut problems: Vec<Problem
         .Some(l) => l,
         .None => Line {
             html: std.bytes.Bytes.new(), plain: std.bytes.Bytes.new(), rtl: 0, ltr: 0, pictures: [], only_pictures: false,
-            only_links: false, in_link: false, linked: false, in_picture: false, picture: Picture { to: "", alt: "", caption: "" },
+            only_links: false, links: [], in_link: false, linked: false, in_picture: false, picture: Picture { to: "", alt: "", caption: "" },
         },
     }
 }
 
 /// ` dir="rtl"` or ` dir="ltr"` if most letters of the line read the other way than the page does.
-pub fn Line.dir(l: Line, page_rtl: bool) -> str {
-    if l.rtl == 0 && l.ltr == 0 { return "" }
-    let rtl = l.rtl > l.ltr
+pub fn Line.dir(l: Line, page_rtl: bool) -> str { dir_of(l.rtl, l.ltr, page_rtl) }
+
+/// The HTML of a line whose links are buttons. They stand in a row that goes like the page, and each one turns
+/// by itself, so that the sign of `C++` stays behind it.
+pub fn Line.buttons(l: Line, page_rtl: bool) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.with_capacity(l.html.len() + 16 * l.links.len())
+    let all: [u8] = l.html
+    let done: u64 = 0
+    for link in l.links {
+        out.push_bytes(all[done..link.at])
+        out.push_str(dir_of(link.rtl, link.ltr, page_rtl))
+        done = link.at
+    }
+    out.push_bytes(all[done..all.len()])
+    out
+}
+
+priv fn dir_of(rtl_letters: u64, ltr_letters: u64, page_rtl: bool) -> str {
+    if rtl_letters == 0 && ltr_letters == 0 { return "" }
+    let rtl = rtl_letters > ltr_letters
     if rtl == page_rtl { "" } else if rtl { " dir=\"rtl\"" } else { " dir=\"ltr\"" }
 }
 
@@ -174,11 +197,18 @@ priv fn Line.event(mut l: Line, ev: md.Inline, spot: Spot, shelf: Shelf, mut pro
             let to = str_of(dest)
             l.linked = html.is_safe_url(to)
             let hint = match title { .Some(t) => str_of(t), .None => "" }
+            // The letters so far. The end of the link takes them away again.
+            if l.linked { l.links.push(LinkAt { at: l.html.len() + 2, rtl: l.rtl, ltr: l.ltr }) }
             if l.linked { l.open_link(if spot.from_root { from_page(spot.page, to) } else { to }, hint) } else { refuse_link(spot, to, mut problems) }
         },
         .EndLink => {
             l.in_link = false
-            if l.linked { l.html.push_str("</a>") }
+            if l.linked {
+                l.html.push_str("</a>")
+                let i = l.links.len() - 1
+                l.links[i].rtl = l.rtl - l.links[i].rtl
+                l.links[i].ltr = l.ltr - l.links[i].ltr
+            }
         },
         .Image { dest, title, .. } => {
             if !l.in_link { l.only_links = false }

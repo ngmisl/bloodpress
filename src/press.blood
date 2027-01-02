@@ -326,7 +326,13 @@ priv fn Press.para(mut p: Press, l: Line, tight: bool, spot: Spot, page: Page, s
         return
     }
     p.end_li("")
-    let class = if !in_hero { "" } else if l.only_links { " class=\"actions\"" } else if p.heading.is_empty() { " class=\"eyebrow\"" } else { " class=\"lede\"" }
+    if in_hero && l.only_links {
+        p.out.push_str("<p class=\"actions\">")
+        p.out.push_bytes(l.buttons(page.rtl))
+        p.out.push_str("</p>\n")
+        return
+    }
+    let class = if !in_hero { "" } else if p.heading.is_empty() { " class=\"eyebrow\"" } else { " class=\"lede\"" }
     p.out.push_str("<p$class$dir>")
     p.out.push_bytes(l.html)
     p.out.push_str("</p>\n")

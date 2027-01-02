@@ -11,7 +11,7 @@ The guide, made with bloodpress itself: **https://ngmisl.github.io/bloodpress/**
 - It checks everything before it writes: dead links, missing pictures and alt texts, typing mistakes in settings. Each
   problem has a file, a line and something to do.
 - Pages load nothing from other servers. The same input gives the same bytes.
-- A failed or interrupted build leaves the last good site in place.
+- A failed build leaves the last good site in place, and so does an interrupted one, except on [some file systems](#what-it-cant-do).
 - It has no access to the network, and no unsafe code of its own. It needs three permissions: files, arguments, output.
 
 ## Install from source
@@ -129,7 +129,7 @@ Small print.
 ```
 
 Arabic, Hebrew, Persian, Urdu and others read from right to left when `language` says so, for the site or for one page.
-A paragraph, list item or cell in the other direction is turned by itself.
+A paragraph, list item, cell or button in the other direction is turned by itself.
 
 Everything from content is escaped. HTML in a page is refused, unless `site.toml` says `raw_html = true`. Links with
 `javascript:`, paths that lead out of the site and links in the file system are always refused.
@@ -143,7 +143,8 @@ Everything from content is escaped. HTML in a page is refused, unless `site.toml
 - it doesn't try links to other sites
 - every build makes the whole site again
 - it was tried on Linux x86-64 only, and in Chromium only
-- on a file system that can't exchange two folders in one step, a second build stops with an error
+- on a file system that can't exchange two folders in one step, such as a container's layer over a folder, a second build
+  replaces the files one by one: interrupted there, the site is a mix of old and new until the next build
 
 ## Examples
 

@@ -60,7 +60,7 @@ pages/about.md:12: the link to `contcat.html` leads nowhere
 1 problem. Nothing was written.
 ```
 
-If a build fails, or is stopped halfway, the last good site is still there. The new one is built beside it and takes its place in one step.
+If a build fails, or is stopped halfway, the last good site is still there. The new one is built beside it and takes its place in one step. Not every file system can do that, [see here](limits.html#where).
 
 ## Two sites, one program {#examples}
 
